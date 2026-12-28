@@ -34,6 +34,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AddLocation
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Mic
@@ -86,8 +87,6 @@ import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.PropertyFactory.lineColor
 import org.maplibre.android.style.layers.PropertyFactory.lineWidth
 import org.maplibre.android.style.sources.GeoJsonSource
-import org.maplibre.geojson.LineString
-import org.maplibre.geojson.Point
 import com.amap.api.location.AMapLocation
 import com.amap.api.location.AMapLocationClient
 import com.amap.api.location.AMapLocationListener
@@ -423,7 +422,7 @@ private fun AIMapAgentApp(context: Context) {
                                         detailText = null
                                     }
                                 }) {
-                                    if (isLoading) CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp) else Icon(Icons.Default.Send, "发送")
+                                    if (isLoading) CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp) else Icon(Icons.AutoMirrored.Filled.Send, "发送")
                                 }
                             }
                         )
@@ -550,7 +549,7 @@ private fun updateMapLibreRoute(map: MapLibreMap, style: Style, routePoints: Lis
     val sourceId = "agent-route-source"
     val layerId = "agent-route-layer"
     if (routePoints.size > 1) {
-        val geometry = LineString.fromLngLats(routePoints.map { Point.fromLngLat(it.longitude, it.latitude) }).toJson()
+        val geometry = routeGeoJson(routePoints)
         val existing = style.getSourceAs<GeoJsonSource>(sourceId)
         if (existing == null) {
             style.addSource(GeoJsonSource(sourceId, geometry))
@@ -564,6 +563,16 @@ private fun updateMapLibreRoute(map: MapLibreMap, style: Style, routePoints: Lis
     } ?: routePoints.firstOrNull()?.let { point ->
         map.animateCamera(MapLibreCameraUpdateFactory.newLatLngZoom(MapLibreLatLng(point.latitude, point.longitude), 13.0))
     }
+}
+
+private fun routeGeoJson(routePoints: List<RoutePoint>): String {
+    val coordinates = JSONArray()
+    routePoints.forEach { point -> coordinates.put(JSONArray().put(point.longitude).put(point.latitude)) }
+    return JSONObject()
+        .put("type", "Feature")
+        .put("properties", JSONObject())
+        .put("geometry", JSONObject().put("type", "LineString").put("coordinates", coordinates))
+        .toString()
 }
 
 @Composable
@@ -639,7 +648,15 @@ private fun readSystemLocation(context: Context, onResult: (Location?, String) -
     val value = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER).mapNotNull { runCatching { manager.getLastKnownLocation(it) }.getOrNull() }.maxByOrNull { it.time }
     if (value != null && System.currentTimeMillis() - value.time <= 120_000L) { onResult(value, "system"); return }
     onResult(null, "正在等待系统定位")
-    runCatching { manager.requestSingleUpdate(LocationManager.NETWORK_PROVIDER, object : LocationListener { override fun onLocationChanged(location: Location) { onResult(location, "system") } }, Looper.getMainLooper()) }
+    runCatching {
+        val listener = object : LocationListener {
+            override fun onLocationChanged(location: Location) {
+                manager.removeUpdates(this)
+                onResult(location, "system")
+            }
+        }
+        manager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 0L, 0f, listener, Looper.getMainLooper())
+    }
 }
 
 private object AgentApiClient {
