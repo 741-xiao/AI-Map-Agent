@@ -1,68 +1,38 @@
 from __future__ import annotations
 import time
+from functools import lru_cache
+from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from backend.core.config import settings
 from backend.core.models import AgentRequest, AgentResult, Coordinates, RouteRequest, RouteSummary, RuntimeConfigRequest
-from backend.providers.amap.client import AmapClient, AmapError, parse_location
+from backend.providers.amap.client import AmapClient, AmapError
 from backend.mcp.client import AmapMcpClient, McpError
 from backend.agents.planner.planner import create_plan_with_llm
 from backend.agents.executor.executor import execute_plan
 from backend.agents.evaluator.evaluator import rank_places, validate_places
 from backend.agents.reporter.reporter import build_report, enrich_report_with_llm
 from backend.providers.llm.registry import get_llm_provider
+from backend.core.route_parser import summarize_route
+from backend.memory.store import SQLiteMemoryStore
+from backend.core.http_pool import HttpClientPool
 
-app = FastAPI(title=settings.app_name, version="0.1.0", description="AI Map Agent API")
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    yield
+    memory_store.cache_clear()
+    await HttpClientPool.close_all()
+
+app = FastAPI(title=settings.app_name, version="0.1.0", description="AI Map Agent API", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origin_list or ["*"], allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
 
 def amap_client() -> AmapClient: return AmapClient()
 
-def _extract_polyline(payload: dict) -> list[Coordinates]:
-    route = payload.get("route") or payload.get("data") or payload
-    encoded: list[str] = []
-    paths = route.get("paths") or route.get("path") or []
-    if isinstance(paths, list) and paths:
-        selected_path = paths[0]
-        if isinstance(selected_path, dict):
-            if isinstance(selected_path.get("polyline"), str):
-                encoded.append(selected_path["polyline"])
-            for step in selected_path.get("steps") or []:
-                if isinstance(step, dict) and isinstance(step.get("polyline"), str):
-                    encoded.append(step["polyline"])
-    else:
-        transits = route.get("transits") or []
-        selected_transit = transits[0] if isinstance(transits, list) and transits else {}
-        for segment in selected_transit.get("segments") or []:
-            if not isinstance(segment, dict):
-                continue
-            walking = segment.get("walking") or {}
-            for step in walking.get("steps") or segment.get("steps") or []:
-                if isinstance(step, dict) and isinstance(step.get("polyline"), str):
-                    encoded.append(step["polyline"])
-            buslines = segment.get("buslines") or []
-            if isinstance(buslines, list) and buslines and isinstance(buslines[0], dict) and isinstance(buslines[0].get("polyline"), str):
-                encoded.append(buslines[0]["polyline"])
-    points: list[Coordinates] = []
-    for line in encoded:
-        for pair in str(line).split(";"):
-            try:
-                longitude, latitude = pair.split(",", 1)
-                point = Coordinates(longitude=float(longitude), latitude=float(latitude))
-            except (ValueError, TypeError):
-                continue
-            if not points or (points[-1].longitude, points[-1].latitude) != (point.longitude, point.latitude):
-                points.append(point)
-    return points
+route_summary = summarize_route
 
-def route_summary(mode: str, payload: dict) -> RouteSummary:
-    route = payload.get("route") or payload.get("data") or payload
-    paths = route.get("paths") or route.get("path") or route.get("transits") or []
-    first = paths[0] if isinstance(paths, list) and paths else {}
-    def as_int(value):
-        try: return int(float(value)) if value is not None else None
-        except (TypeError, ValueError): return None
-    polyline = _extract_polyline(payload)
-    return RouteSummary(mode=mode, distance_meters=as_int(first.get("distance") or route.get("distance")), duration_seconds=as_int(first.get("duration") or route.get("duration")), polyline=polyline, geometry_available=bool(polyline), geometry_status="available" if polyline else "upstream_did_not_return_geometry", raw=payload)
+@lru_cache(maxsize=1)
+def memory_store() -> SQLiteMemoryStore:
+    return SQLiteMemoryStore(settings.memory_db_path)
 
 @app.get("/health")
 async def health() -> dict:
@@ -96,6 +66,8 @@ async def update_config(request: RuntimeConfigRequest) -> dict:
 async def execute_agent(request: AgentRequest) -> AgentResult:
     if request.location_timestamp_ms is not None and time.time() * 1000 - request.location_timestamp_ms > 120_000:
         return build_report([], [], ["location: timestamp expired"], ready=False, error="当前位置已过期，请重新定位")
+    if request.user_id:
+        memory_store().add(request.user_id, request.query)
     plan, planner_trace = await create_plan_with_llm(request.query, request.radius_meters)
     client = amap_client()
     query_latitude, query_longitude = request.latitude, request.longitude
@@ -127,6 +99,11 @@ async def execute_agent(request: AgentRequest) -> AgentResult:
             warnings.append(f"路线查询失败，未虚构预计时间: {exc}")
     report = build_report(places, warnings, execution.trace, route=route)
     return await enrich_report_with_llm(report, request.query)
+
+@app.get("/api/v1/memory/{user_id}")
+async def list_memory(user_id: str, limit: int = 20) -> dict:
+    events = memory_store().list(user_id, limit)
+    return {"user_id": user_id, "items": [{"query": item.query, "created_at": item.created_at.isoformat()} for item in events]}
 
 @app.post("/api/v1/route", response_model=RouteSummary)
 async def route(request: RouteRequest) -> RouteSummary:

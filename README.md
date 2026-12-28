@@ -1,10 +1,18 @@
-# AI-Map-Agent
+# AI Map Agent
 
-AI-powered map navigation workspace with Android, Web, FastAPI, AMap Web Service, official AMap MCP, and configurable LLM providers.
+AI Map Agent 是一个前后端一体的地图旅行智能体，默认使用高德地图数据，支持 MCP 工具调用、可替换的 LLM、长期记忆和 MapLibre 地图展示。
 
-## Quick start
+## 结构
 
-### Backend
+- `backend/` FastAPI 编排层，包含规划器、工具执行器、AMap Web/MCP 适配器、LLM 适配器、结果评估和 SQLite 长期记忆。
+- `apps/web/` React + TypeScript + MapLibre GL JS，支持定位、路线绘制、主题、强调色、搜索半径和后端地址自定义。
+- `apps/android/` Kotlin + Jetpack Compose，保留高德 Android 导航并加入 MapLibre Navigation Core 作为可替换导航引擎。
+- `specs/architecture_design.md` 前后端架构、接口不变量和安全检查。
+- `references/UPSTREAM_SOURCES.md` 上游仓库、提交版本和采用决策。下载的源码位于 `references/upstream/`，不进入产品构建。
+
+## 启动
+
+### 后端
 
 ```powershell
 cd backend
@@ -13,7 +21,7 @@ $env:PYTHONPATH = (Get-Location).Parent.Path
 .\.venv\Scripts\uvicorn.exe backend.api.main:app --reload --port 8000
 ```
 
-Copy `.env.example` to `.env` and set `AMAP_WEB_KEY` before real AMap queries.
+复制 `.env.example` 为 `.env`，需要真实高德查询时设置 `AMAP_WEB_KEY`。没有 key 时，健康检查、规则规划和测试仍可运行。
 
 ### Web
 
@@ -23,20 +31,29 @@ npm install
 npm run dev
 ```
 
+Web 端默认打开 `http://localhost:5173`。设置面板中的配置只写入浏览器本地存储，key 不会回传到前端构建产物。
+
 ### Android
 
 ```powershell
 cd apps/android
-.\gradlew.bat assembleDebug
+.\gradlew.bat test --no-daemon -PaiMapBuildDir=C:/AIMapAgentBuild
+.\gradlew.bat assembleDebug --no-daemon -PaiMapBuildDir=C:/AIMapAgentBuild
 ```
 
-The default debug APK is under `C:/AIMapAgentBuild/app/outputs/apk/debug/app-debug.apk`.
-Pass `-PaiMapBuildDir=<ASCII path>` to use another build root.
-The default Android backend URL is `http://10.0.2.2:8000`, which is emulator-only.
-For a physical device, set `AI_MAP_API_BASE_URL` to a reachable LAN or deployed HTTPS URL before building.
-Android Key injection is optional. Users can open the in-app Settings screen and enter their own Android Key. The build script accepts `-ApiBaseUrl <url>` without `-AmapKeyFile` for this workflow.
-The same Settings screen can send the user's AMap Web/MCP and LLM provider settings to the selected backend through `POST /api/v1/config`.
+模拟器后端地址默认是 `http://10.0.2.2:8000`。实体设备请在构建前设置 `AI_MAP_API_BASE_URL` 为局域网或 HTTPS 地址。
 
-## First business loop
+## 测试和验证
 
-The first supported command is nearby restaurant search within 3 km, ranked by returned distance, rating, and price fields, followed by a real route query. Unknown provider fields remain unknown. See `docs/PROGRESS.md` and `docs/AMAP_SETUP.md` for current blockers.
+```powershell
+.\backend\.venv\Scripts\python.exe -m pytest -q
+cd apps/web; npm run build
+```
+
+属性测试使用 Hypothesis，入口在 `backend/tests/test_properties.py`。已修复的路由重复点、错误 MCP payload、POI 地址数组、LLM 参数校验和无 key 测试污染都通过公开接口测试覆盖。
+
+性能优化采用连接池、MCP 工具发现缓存、有限结果集和 MapLibre GPU 渲染。性能提升会以同一环境下的基准结果为准，不在没有测量时宣称固定倍数。
+
+## 上游源码
+
+执行 `scripts/fetch-upstream.ps1` 可刷新六个上游仓库的浅克隆。请先阅读各仓库许可证，再把需要的代码复制到产品模块。

@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     deepseek_api_key: str | None = None
     qwen_api_key: str | None = None
     ollama_base_url: str = "http://localhost:11434"
+    memory_db_path: str = "data/memory.db"
 
     @property
     def cors_origin_list(self) -> list[str]:

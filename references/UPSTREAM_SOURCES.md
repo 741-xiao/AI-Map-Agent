@@ -1,0 +1,15 @@
+# Upstream sources
+
+The repositories are downloaded locally under `references/upstream/` for review. They are ignored by the product Git index and are not compiled or bundled. Each entry records the shallow clone commit used for the current integration.
+
+| Source | Repository | Commit | License / use |
+| --- | --- | --- | --- |
+| travel_agent | [Tripya/travel_agent](https://github.com/Tripya/travel_agent) | `cd77c548c2dd137e7694282d951a7984c4fe96b6` | Reference for typed travel workflow and fallback planning |
+| DroidAgent | [york1996/DroidAgent](https://github.com/york1996/DroidAgent) | `a5d732ad387f4e4eef9c476f8696e5b41dc85f9e` | Reference for Android agent loop, tools, MCP, and memory |
+| amap-mcp-server | [sugarforever/amap-mcp-server](https://github.com/sugarforever/amap-mcp-server) | `98733c8889e9554c6ad4c923d7fa68918d8088e5` | MCP server reference. Retain upstream license in the clone |
+| map-mcp | [dkedar7/map-mcp](https://github.com/dkedar7/map-mcp) | `c6c24f7218e841ac5bc8f5d53d5bd6abd8b4c0c9` | Live MapLibre map command reference |
+| MapLibre Navigation | [maplibre/maplibre-navigation-android](https://github.com/maplibre/maplibre-navigation-android) | `c6cd3c4edef63b6f1ad58c933747069be499ec8c` | MIT navigation SDK reference and optional dependency |
+| AMap Agent Skills | [AMap-Web/amap-map-agent-skills](https://github.com/AMap-Web/amap-map-agent-skills) | `cd14d34ff00340db8958623555b6da2ff070fdb2` | MIT map-specific agent skill reference |
+
+Refresh the local clones with `scripts/fetch-upstream.ps1`. Review license and source changes before copying code into a product module.
+

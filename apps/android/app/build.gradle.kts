@@ -97,6 +97,9 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.6")
+    // Optional open navigation engine. The route backend remains injectable, so AMap and
+    // MapLibre can be selected without changing the agent contract.
+    implementation("org.maplibre.navigation:navigation-core:5.0.0-pre13")
     // Official AMap Android Navigation SDK. It includes the 3D map engine.
     implementation("com.amap.api:navi-3dmap-location-search:10.0.700_3dmap10.0.700_loc6.4.5_sea9.7.2")
     debugImplementation("androidx.compose.ui:ui-tooling")

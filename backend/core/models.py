@@ -14,6 +14,7 @@ class AgentRequest(BaseModel):
     city: str | None = Field(default=None, max_length=100)
     coordinate_system: Literal["gcj02", "wgs84"] = "gcj02"
     location_timestamp_ms: int | None = Field(default=None, ge=0)
+    user_id: str | None = Field(default=None, min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_.:-]+$")
 
 class RouteRequest(BaseModel):
     origin: Coordinates

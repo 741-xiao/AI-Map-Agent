@@ -1,17 +1,23 @@
 from __future__ import annotations
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 import httpx
 from backend.core.config import settings
+from backend.core.http_pool import HttpClientPool
 
 class AmapError(RuntimeError):
     pass
 
 @dataclass
 class AmapClient:
-    api_key: str | None = settings.amap_web_key
+    api_key: str | None = None
     base_url: str = "https://restapi.amap.com"
     timeout: float = settings.amap_timeout_seconds
+    http_client: httpx.AsyncClient | None = field(default=None, repr=False)
+
+    def __post_init__(self) -> None:
+        if self.api_key is None:
+            self.api_key = settings.amap_web_key
 
     async def _get(self, path: str, params: dict[str, Any]) -> dict[str, Any]:
         if not self.api_key:
@@ -19,10 +25,10 @@ class AmapClient:
         query = {key: value for key, value in params.items() if value is not None}
         query["key"] = self.api_key
         try:
-            async with httpx.AsyncClient(base_url=self.base_url, timeout=self.timeout) as client:
-                response = await client.get(path, params=query)
-                response.raise_for_status()
-                payload = response.json()
+            client = self.http_client or HttpClientPool.get(self.base_url, self.timeout)
+            response = await client.get(path, params=query)
+            response.raise_for_status()
+            payload = response.json()
         except (httpx.HTTPError, ValueError) as exc:
             raise AmapError(f"高德服务请求失败: {type(exc).__name__}") from exc
         if str(payload.get("status")) != "1":

@@ -3,7 +3,11 @@ import pytest
 from backend.api.main import app
 
 @pytest.mark.asyncio
-async def test_health_and_execute_without_secret():
+async def test_health_and_execute_without_secret(monkeypatch):
+    from backend.core.config import settings
+    monkeypatch.setattr(settings, "amap_web_key", None)
+    monkeypatch.setattr(settings, "amap_mcp_key", None)
+    monkeypatch.setattr(settings, "disable_models", True)
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         health = await client.get("/health")
