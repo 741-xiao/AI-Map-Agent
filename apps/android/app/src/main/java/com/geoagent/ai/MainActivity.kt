@@ -15,9 +15,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -69,11 +67,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -83,6 +77,17 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import org.maplibre.android.camera.CameraUpdateFactory as MapLibreCameraUpdateFactory
+import org.maplibre.android.geometry.LatLng as MapLibreLatLng
+import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapView as MapLibreMapView
+import org.maplibre.android.maps.Style
+import org.maplibre.android.style.layers.LineLayer
+import org.maplibre.android.style.layers.PropertyFactory.lineColor
+import org.maplibre.android.style.layers.PropertyFactory.lineWidth
+import org.maplibre.android.style.sources.GeoJsonSource
+import org.maplibre.geojson.LineString
+import org.maplibre.geojson.Point
 import com.amap.api.location.AMapLocation
 import com.amap.api.location.AMapLocationClient
 import com.amap.api.location.AMapLocationListener
@@ -116,7 +121,7 @@ private data class MapMarker(
     val rating: Double? = null,
     val price: Double? = null
 )
-private data class RoutePoint(val longitude: Double, val latitude: Double)
+internal data class RoutePoint(val longitude: Double, val latitude: Double)
 private data class RouteData(val mode: String, val distanceMeters: Int?, val durationSeconds: Int?, val polyline: List<RoutePoint>)
 private data class AgentResponse(val message: String?, val markers: List<MapMarker>, val route: RouteData?)
 
@@ -134,6 +139,7 @@ private fun AIMapAgentApp(context: Context) {
     var location by remember { mutableStateOf<Location?>(null) }
     var coordinateSystem by remember { mutableStateOf("gcj02") }
     var routeMode by remember { mutableStateOf("driving") }
+    val mapLibreNavigation = remember(context) { MapLibreNavigationController(context) }
     var apiBaseUrl by remember { mutableStateOf(loadBackendUrl(context)) }
     var backendDraft by remember { mutableStateOf(apiBaseUrl) }
     var amapKey by remember { mutableStateOf(loadAmapKey(context)) }
@@ -159,6 +165,9 @@ private fun AIMapAgentApp(context: Context) {
     var detailText by remember { mutableStateOf<String?>(null) }
     val messages = remember { mutableStateListOf("AI：请授权位置后，我会调用高德搜索附近饭店并规划路线。") }
     var amapLocationClient by remember { mutableStateOf<AMapLocationClient?>(null) }
+    DisposableEffect(mapLibreNavigation) {
+        onDispose { mapLibreNavigation.destroy() }
+    }
 
     fun updateLocation(value: Location?, source: String) {
         if (value == null) {
@@ -472,7 +481,13 @@ private fun AIMapAgentApp(context: Context) {
                                         Icon(Icons.Default.Navigation, null, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("开始导航")
                                     }
                                 } else {
-                                    TextButton(onClick = { messages.add("AI：路线已规划。实时导航需要 Android Key 和已授权的真实设备。") }) { Text("导航未配置") }
+                                    Button(onClick = {
+                                        val result = mapLibreNavigation.start(route!!.polyline, route!!.distanceMeters, route!!.durationSeconds, route!!.mode)
+                                        if (result.isSuccess) messages.add("MapLibre 实时导航已启动，正在接收位置进度")
+                                        else messages.add("MapLibre 导航启动失败：${result.exceptionOrNull()?.message ?: "未知错误"}")
+                                    }) {
+                                        Icon(Icons.Default.Navigation, null, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("启动 MapLibre 导航")
+                                    }
                                 }
                             }
                         }
@@ -487,17 +502,67 @@ private fun AIMapAgentApp(context: Context) {
 private fun MapCanvas(hasAmapKey: Boolean, markers: List<MapMarker>, currentLocation: Location?, routePoints: List<RoutePoint>, focusRequest: Int, onMapTap: (Double, Double) -> Unit, onMarkerTap: (String) -> Unit) {
     if (hasAmapKey) {
         AMapMapCanvas(markers, currentLocation, routePoints, focusRequest, onMapTap, onMarkerTap)
-        return
+    } else {
+        MapLibreMapCanvas(currentLocation, routePoints, onMapTap)
     }
-    Box(modifier = Modifier.fillMaxSize().background(Color(0xFFE8EEF5)), contentAlignment = Alignment.Center) {
-        Card(colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.94f))) {
-            Column(modifier = Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("高德地图暂不可用", fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(6.dp))
-                Text("请配置 Android Key 后启用真实地图、定位和标记交互。", style = MaterialTheme.typography.bodySmall)
-                Text("搜索结果列表和路线数据仍可通过后端使用。", style = MaterialTheme.typography.bodySmall)
+}
+
+@Composable
+private fun MapLibreMapCanvas(currentLocation: Location?, routePoints: List<RoutePoint>, onMapTap: (Double, Double) -> Unit) {
+    val context = LocalContext.current
+    val mapView = remember(context) { MapLibreMapView(context) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    AndroidView(factory = {
+        mapView.apply {
+            onCreate(null)
+            getMapAsync { map ->
+                map.addOnMapClickListener { point -> onMapTap(point.longitude, point.latitude); true }
+                map.setStyle(Style.Builder().fromUri("https://demotiles.maplibre.org/style.json")) { style ->
+                    updateMapLibreRoute(map, style, routePoints, currentLocation)
+                }
             }
         }
+    }, modifier = Modifier.fillMaxSize(), update = { view ->
+        view.getMapAsync { map -> map.style?.let { style -> updateMapLibreRoute(map, style, routePoints, currentLocation) } }
+    })
+    DisposableEffect(mapView, lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> mapView.onStart()
+                Lifecycle.Event.ON_RESUME -> mapView.onResume()
+                Lifecycle.Event.ON_PAUSE -> mapView.onPause()
+                Lifecycle.Event.ON_STOP -> mapView.onStop()
+                Lifecycle.Event.ON_DESTROY -> mapView.onDestroy()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            mapView.onPause()
+            mapView.onStop()
+            mapView.onDestroy()
+        }
+    }
+}
+
+private fun updateMapLibreRoute(map: MapLibreMap, style: Style, routePoints: List<RoutePoint>, currentLocation: Location?) {
+    val sourceId = "agent-route-source"
+    val layerId = "agent-route-layer"
+    if (routePoints.size > 1) {
+        val geometry = LineString.fromLngLats(routePoints.map { Point.fromLngLat(it.longitude, it.latitude) }).toJson()
+        val existing = style.getSourceAs<GeoJsonSource>(sourceId)
+        if (existing == null) {
+            style.addSource(GeoJsonSource(sourceId, geometry))
+            style.addLayer(LineLayer(layerId, sourceId).withProperties(lineColor("#2563EB"), lineWidth(6f)))
+        } else {
+            existing.setGeoJson(geometry)
+        }
+    }
+    currentLocation?.let { location ->
+        map.animateCamera(MapLibreCameraUpdateFactory.newLatLngZoom(MapLibreLatLng(location.latitude, location.longitude), 14.0))
+    } ?: routePoints.firstOrNull()?.let { point ->
+        map.animateCamera(MapLibreCameraUpdateFactory.newLatLngZoom(MapLibreLatLng(point.latitude, point.longitude), 13.0))
     }
 }
 
@@ -506,8 +571,6 @@ private fun AMapMapCanvas(markers: List<MapMarker>, currentLocation: Location?, 
     val context = LocalContext.current
     val mapView = remember(context) { MapView(context) }
     val lifecycleOwner = LocalLifecycleOwner.current
-    var centeredOnLocation by remember { mutableStateOf(false) }
-    var lastFocusRequest by remember { mutableStateOf(-1) }
     AndroidView(factory = {
         mapView.apply {
             onCreate(null)

@@ -9,4 +9,4 @@ The refactor targets the expensive parts of the request path rather than making 
 
 Run the same benchmark before and after a change. Network latency and provider quotas are excluded from the parser benchmark.
 
-On the current Windows development machine, `python scripts/benchmark_route_parser.py` processed a 250-point route 1,000 times in 0.415 seconds, or about 2,409 parses per second. This is a baseline for future comparisons, not a claim about end-to-end network latency.
+The latest run on the current Windows development machine processed a 250-point route 1,000 times in 0.751 seconds, or about 1,332 parses per second. This is a local parser baseline. It varies with background load and says nothing about end-to-end network latency.

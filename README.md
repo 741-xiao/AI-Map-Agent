@@ -41,6 +41,8 @@ cd apps/android
 .\gradlew.bat assembleDebug --no-daemon -PaiMapBuildDir=C:/AIMapAgentBuild
 ```
 
+没有 AMap Android Key 时，Android 会使用 MapLibre Native 渲染路线，并通过 MapLibre Navigation Core 接收实时位置进度和偏航检测。接入细节见 `docs/ANDROID_MAPLIBRE_NAVIGATION.md`。Release 构建产物默认是未签名 APK。
+
 模拟器后端地址默认是 `http://10.0.2.2:8000`。实体设备请在构建前设置 `AI_MAP_API_BASE_URL` 为局域网或 HTTPS 地址。
 
 ## 测试和验证
