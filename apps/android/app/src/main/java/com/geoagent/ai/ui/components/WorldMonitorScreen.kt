@@ -30,6 +30,9 @@ fun WorldMonitorScreen(modifier: Modifier = Modifier) {
                     setBackgroundColor(AndroidColor.rgb(5, 8, 13))
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
+                    settings.useWideViewPort = true
+                    settings.loadWithOverviewMode = false
+                    settings.setSupportZoom(false)
                     settings.cacheMode = WebSettings.LOAD_DEFAULT
                     webViewClient = WebViewClient()
                     loadUrl("https://www.worldmonitor.app/dashboard")

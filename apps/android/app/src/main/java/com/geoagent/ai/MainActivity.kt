@@ -12,19 +12,25 @@ import android.os.Bundle
 import android.os.Looper
 import android.speech.RecognizerIntent
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -71,6 +77,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -93,6 +101,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -296,99 +306,8 @@ private fun AIMapAgentApp(context: Context) {
             dismissButton = { TextButton(enabled = !settingsSaving, onClick = { showBackendDialog = false }) { Text("Cancel") } }
         )
     }
-    MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF2563EB), secondary = Color(0xFF0EA5E9))) {
-        Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFFF5F7FB)) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                TopAppBar(
-                    title = {
-                        Column(verticalArrangement = Arrangement.spacedBy((-2).dp)) {
-                            Text("smooth map agent", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
-                            Text(workspace.description, style = MaterialTheme.typography.labelSmall, color = Color(0xFF64748B))
-                        }
-                    },
-                    actions = {
-                        IconButton(onClick = { backendDraft = apiBaseUrl; showBackendDialog = true }) {
-                            Icon(Icons.Default.Settings, "Settings", tint = Color(0xFF475569))
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
-                )
-                WorkspaceTabBar(
-                    selected = workspace,
-                    onSelected = { destination ->
-                        if (destination == WorkspaceDestination.SETTINGS) {
-                            backendDraft = apiBaseUrl
-                            showBackendDialog = true
-                        } else {
-                            workspace = destination
-                        }
-                    }
-                )
-                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    if (workspace == WorkspaceDestination.ABYSS) {
-                        WorldMonitorScreen(Modifier.fillMaxSize())
-                    } else {
-                    MapCanvas(
-                        currentLocation = location,
-                        routePoints = route?.polyline.orEmpty(),
-                        onMapTap = { longitude, latitude ->
-                            messages.add("已选择地图位置 %.6f, %.6f，可继续查询".format(longitude, latitude))
-                        }
-                    )
-                    Card(
-                        modifier = Modifier.align(Alignment.TopStart).padding(16.dp),
-                        shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.96f)),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
-                    ) {
-                        Row(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(modifier = Modifier.size(38.dp).background(Color(0xFFE8F0FF), CircleShape), contentAlignment = Alignment.Center) {
-                                Icon(Icons.Default.MyLocation, null, tint = Color(0xFF2563EB), modifier = Modifier.size(20.dp))
-                            }
-                            Spacer(Modifier.width(10.dp))
-                            Column(modifier = Modifier.width(156.dp)) {
-                                Text(if (location != null) "定位已连接" else "等待定位", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = Color(0xFF0F172A))
-                                Text(if (location != null) "实时位置已就绪" else "开启权限后开始探索", style = MaterialTheme.typography.labelSmall, color = Color(0xFF64748B))
-                            }
-                            TextButton(onClick = { focusRequest += 1; startLocation() }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp)) {
-                                Text("更新", color = Color(0xFF2563EB), fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-                    }
-                    if (markers.isNotEmpty()) {
-                        Surface(modifier = Modifier.align(Alignment.TopEnd).padding(16.dp), shape = RoundedCornerShape(50), color = Color(0xFF0F172A).copy(alpha = 0.88f), shadowElevation = 6.dp) {
-                            Text("${markers.size} 个地点", modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp), style = MaterialTheme.typography.labelMedium, color = Color.White, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                    selectedMarker?.let { marker ->
-                        Card(modifier = Modifier.align(Alignment.BottomStart).padding(16.dp), colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.97f)), shape = RoundedCornerShape(18.dp), elevation = CardDefaults.cardElevation(defaultElevation = 10.dp)) {
-                            Column(modifier = Modifier.padding(14.dp)) {
-                                Text(marker.name, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
-                                Text(marker.address ?: "地址未知", style = MaterialTheme.typography.labelSmall, color = Color(0xFF64748B))
-                                Text(detailText ?: "可查询地点详情", style = MaterialTheme.typography.labelSmall, color = Color(0xFF64748B))
-                                TextButton(onClick = { scope.launch { detailText = AgentApiClient.detail(marker.id, apiBaseUrl) ?: "暂无详情或查询失败" } }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 0.dp)) { Text("查看详情", color = Color(0xFF2563EB)) }
-                            }
-                        }
-                    }
-                }
-                }
-                if (messages.size > 1) {
-                    LazyColumn(modifier = Modifier.fillMaxWidth().height(130.dp).padding(horizontal = 12.dp), reverseLayout = true) {
-                        items(messages.asReversed()) { Text(it, modifier = Modifier.padding(vertical = 3.dp), style = MaterialTheme.typography.bodySmall) }
-                    }
-                }
-                if (markers.isNotEmpty()) {
-                    LazyColumn(modifier = Modifier.fillMaxWidth().height(130.dp).padding(horizontal = 12.dp)) {
-                        items(markers) { marker ->
-                            TextButton(onClick = { selectedMarker = marker; route = null; detailText = null }) {
-                                Column(modifier = Modifier.fillMaxWidth()) {
-                                    Text(marker.name, fontWeight = FontWeight.Bold)
-                                    Text(marker.address ?: "地址未知", style = MaterialTheme.typography.labelSmall)
-                                }
-                            }
-                        }
-                    }
-                }
+    @Composable
+    fun AgentConversationPanel() {
                 Card(modifier = Modifier.fillMaxWidth().padding(12.dp).navigationBarsPadding(), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
                     Column(modifier = Modifier.padding(12.dp)) {
                         Text("LibreChat agent · $agentPreset", style = MaterialTheme.typography.labelSmall, color = Color(0xFF64748B))
@@ -506,14 +425,188 @@ private fun AIMapAgentApp(context: Context) {
                         }
                     }
                 }
+                if (messages.size > 1) {
+                    LazyColumn(modifier = Modifier.fillMaxWidth().height(130.dp).padding(horizontal = 12.dp), reverseLayout = true) {
+                        items(messages.asReversed()) { Text(it, modifier = Modifier.padding(vertical = 3.dp), style = MaterialTheme.typography.bodySmall) }
+                    }
+                }
+                if (markers.isNotEmpty()) {
+                    LazyColumn(modifier = Modifier.fillMaxWidth().height(130.dp).padding(horizontal = 12.dp)) {
+                        items(markers) { marker ->
+                            TextButton(onClick = { selectedMarker = marker; route = null; detailText = null }) {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    Text(marker.name, fontWeight = FontWeight.Bold)
+                                    Text(marker.address ?: "地址未知", style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
+                    }
+                }
             }
+
+    MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF2563EB), secondary = Color(0xFF0EA5E9))) {
+        Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFFF5F7FB)) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                TopAppBar(
+                    title = {
+                        Column(verticalArrangement = Arrangement.spacedBy((-2).dp)) {
+                            Text("smooth map agent", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
+                            Text(workspace.description, style = MaterialTheme.typography.labelSmall, color = Color(0xFF64748B))
+                        }
+                    },
+                    actions = {
+                        IconButton(onClick = { backendDraft = apiBaseUrl; showBackendDialog = true }) {
+                            Icon(Icons.Default.Settings, "Settings", tint = Color(0xFF475569))
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
+                )
+                WorkspaceTabBar(
+                    selected = workspace,
+                    onSelected = { destination ->
+                        if (destination == WorkspaceDestination.SETTINGS) {
+                            backendDraft = apiBaseUrl
+                            showBackendDialog = true
+                        } else {
+                            workspace = destination
+                        }
+                    }
+                )
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    if (workspace == WorkspaceDestination.ABYSS) {
+                        WorldMonitorScreen(Modifier.fillMaxSize())
+                    } else {
+                    MapCanvas(
+                        currentLocation = location,
+                        routePoints = route?.polyline.orEmpty(),
+                        onMapTap = { longitude, latitude ->
+                            messages.add("已选择地图位置 %.6f, %.6f，可继续查询".format(longitude, latitude))
+                        }
+                    )
+                    Card(
+                        modifier = Modifier.align(Alignment.TopStart).padding(16.dp),
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.96f)),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+                    ) {
+                        Row(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(modifier = Modifier.size(38.dp).background(Color(0xFFE8F0FF), CircleShape), contentAlignment = Alignment.Center) {
+                                Icon(Icons.Default.MyLocation, null, tint = Color(0xFF2563EB), modifier = Modifier.size(20.dp))
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Column(modifier = Modifier.width(156.dp)) {
+                                Text(if (location != null) "定位已连接" else "等待定位", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = Color(0xFF0F172A))
+                                Text(if (location != null) "实时位置已就绪" else "开启权限后开始探索", style = MaterialTheme.typography.labelSmall, color = Color(0xFF64748B))
+                            }
+                            TextButton(onClick = { focusRequest += 1; startLocation() }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp)) {
+                                Text("更新", color = Color(0xFF2563EB), fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                    if (markers.isNotEmpty()) {
+                        Surface(modifier = Modifier.align(Alignment.TopEnd).padding(16.dp), shape = RoundedCornerShape(50), color = Color(0xFF0F172A).copy(alpha = 0.88f), shadowElevation = 6.dp) {
+                            Text("${markers.size} 个地点", modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp), style = MaterialTheme.typography.labelMedium, color = Color.White, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    selectedMarker?.let { marker ->
+                        Card(modifier = Modifier.align(Alignment.BottomStart).padding(16.dp), colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.97f)), shape = RoundedCornerShape(18.dp), elevation = CardDefaults.cardElevation(defaultElevation = 10.dp)) {
+                            Column(modifier = Modifier.padding(14.dp)) {
+                                Text(marker.name, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
+                                Text(marker.address ?: "地址未知", style = MaterialTheme.typography.labelSmall, color = Color(0xFF64748B))
+                                Text(detailText ?: "可查询地点详情", style = MaterialTheme.typography.labelSmall, color = Color(0xFF64748B))
+                                TextButton(onClick = { scope.launch { detailText = AgentApiClient.detail(marker.id, apiBaseUrl) ?: "暂无详情或查询失败" } }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 0.dp)) { Text("查看详情", color = Color(0xFF2563EB)) }
+                            }
+                        }
+                    }
+                }
+                }
+                    DraggableBottomSheet(modifier = Modifier.fillMaxSize()) {
+                        AgentConversationPanel()
+                    }
         }
     }
+}
 }
 
 @Composable
 private fun MapCanvas(currentLocation: Location?, routePoints: List<RoutePoint>, onMapTap: (Double, Double) -> Unit) {
     MapLibreMapCanvas(currentLocation, routePoints, onMapTap)
+}
+
+private enum class SheetDock { COLLAPSED, HALF, EXPANDED }
+
+@Composable
+private fun DraggableBottomSheet(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var containerHeight by remember { mutableStateOf(0) }
+    var dock by remember { mutableStateOf(SheetDock.HALF) }
+    val offset = remember { Animatable(0f) }
+    val anchors = if (containerHeight > 0) {
+        mapOf(
+            SheetDock.EXPANDED to 0f,
+            SheetDock.HALF to containerHeight * 0.48f,
+            SheetDock.COLLAPSED to containerHeight * 0.82f
+        )
+    } else emptyMap()
+
+    fun settle(next: SheetDock) {
+        dock = next
+        anchors[next]?.let { target -> scope.launch { offset.animateTo(target, tween(260)) } }
+    }
+
+    LaunchedEffect(containerHeight) {
+        if (containerHeight > 0 && offset.value == 0f) offset.snapTo(containerHeight * 0.48f)
+    }
+    BackHandler(enabled = dock != SheetDock.COLLAPSED) { settle(if (dock == SheetDock.EXPANDED) SheetDock.HALF else SheetDock.COLLAPSED) }
+
+    Box(modifier.fillMaxSize().onGloballyPositioned { containerHeight = it.size.height }) {
+        Surface(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .fillMaxHeight(0.92f)
+                .offset { androidx.compose.ui.unit.IntOffset(0, offset.value.toInt()) }
+                .imePadding()
+                .navigationBarsPadding(),
+            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+            color = Color(0xF7111C2B),
+            shadowElevation = 18.dp
+        ) {
+            Column(Modifier.fillMaxSize()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .pointerInput(containerHeight) {
+                            detectVerticalDragGestures(
+                                onVerticalDrag = { change, dragAmount ->
+                                    val min = anchors[SheetDock.EXPANDED] ?: 0f
+                                    val max = anchors[SheetDock.COLLAPSED] ?: 0f
+                                    scope.launch { offset.snapTo((offset.value + dragAmount).coerceIn(min, max)) }
+                                },
+                                onDragEnd = {
+                                    val current = offset.value
+                                    val nearest = anchors.minByOrNull { kotlin.math.abs(it.value - current) }?.key ?: SheetDock.HALF
+                                    settle(nearest)
+                                }
+                            )
+                        }
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(Modifier.width(38.dp).height(4.dp).background(Color(0xFF4B637D), RoundedCornerShape(50)))
+                    Spacer(Modifier.width(10.dp))
+                    Text("LibreChat Agent", color = Color(0xFFE5F7FF), style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { settle(if (dock == SheetDock.EXPANDED) SheetDock.HALF else SheetDock.EXPANDED) }) {
+                        Text(if (dock == SheetDock.EXPANDED) "收起" else "展开", color = Color(0xFF00D9FF))
+                    }
+                }
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { content() }
+            }
+        }
+    }
 }
 
 @Composable
