@@ -85,7 +85,7 @@ async def test_amap_without_key_fails_before_opening_a_network_client(monkeypatc
 @given(st.floats(min_value=-180, max_value=180, allow_nan=False, allow_infinity=False), st.floats(min_value=-90, max_value=90, allow_nan=False, allow_infinity=False))
 def test_osm_poi_normalization_returns_the_shared_place_contract(longitude, latitude):
     result = normalize_osm_poi({"type": "node", "id": 7, "lon": longitude, "lat": latitude, "tags": {"name": "Cafe", "amenity": "cafe"}}, (longitude, latitude))
-    assert result["id"] == "7"
+    assert result["id"] == "node/7"
     assert result["name"] == "Cafe"
     assert result["category"] == "cafe"
     assert result["distance_meters"] == 0

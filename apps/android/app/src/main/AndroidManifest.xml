@@ -11,14 +11,6 @@
         android:name=".GeoAgentApplication"
         android:supportsRtl="true"
         android:theme="@style/Theme.AIMapAgent">
-        <meta-data
-            android:name="com.amap.api.v2.apikey"
-            android:value="${AMAP_ANDROID_KEY}" />
-        <service android:name="com.amap.api.location.APSService" />
-        <activity
-            android:name="com.amap.api.navi.AmapRouteActivity"
-            android:theme="@android:style/Theme.NoTitleBar"
-            android:configChanges="orientation|keyboardHidden|screenSize|navigation" />
         <activity
             android:name=".MainActivity"
             android:exported="true">

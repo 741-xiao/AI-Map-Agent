@@ -89,17 +89,6 @@ import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.PropertyFactory.lineColor
 import org.maplibre.android.style.layers.PropertyFactory.lineWidth
 import org.maplibre.android.style.sources.GeoJsonSource
-import com.amap.api.location.AMapLocation
-import com.amap.api.location.AMapLocationClient
-import com.amap.api.location.AMapLocationListener
-import com.amap.api.location.AMapLocationClientOption
-import com.amap.api.maps.MapsInitializer
-import com.amap.api.maps.model.LatLng
-import com.amap.api.maps.model.Poi
-import com.amap.api.navi.AmapNaviPage
-import com.amap.api.navi.AmapNaviParams
-import com.amap.api.navi.AmapNaviType
-import com.amap.api.navi.AMapNavi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -139,10 +128,6 @@ private fun AIMapAgentApp(context: Context) {
     val mapLibreNavigation = remember(context) { MapLibreNavigationController(context) }
     var apiBaseUrl by remember { mutableStateOf(loadBackendUrl(context)) }
     var backendDraft by remember { mutableStateOf(apiBaseUrl) }
-    var amapKey by remember { mutableStateOf(loadAmapKey(context)) }
-    var amapKeyDraft by remember { mutableStateOf(amapKey) }
-    var amapWebKey by remember { mutableStateOf(loadSetting(context, "amap_web_key")) }
-    var amapMcpKey by remember { mutableStateOf(loadSetting(context, "amap_mcp_key")) }
     var llmProvider by remember { mutableStateOf(loadSetting(context, "llm_provider", "openai")) }
     var llmProtocol by remember { mutableStateOf(loadSetting(context, "llm_protocol", "responses")) }
     var llmModel by remember { mutableStateOf(loadSetting(context, "llm_model")) }
@@ -160,13 +145,12 @@ private fun AIMapAgentApp(context: Context) {
     var route by remember { mutableStateOf<RouteData?>(null) }
     var routeLoading by remember { mutableStateOf(false) }
     var detailText by remember { mutableStateOf<String?>(null) }
-    val messages = remember { mutableStateListOf("AI：请授权位置后，我会调用高德搜索附近饭店并规划路线。") }
-    var amapLocationClient by remember { mutableStateOf<AMapLocationClient?>(null) }
+    val messages = remember { mutableStateListOf("AI：请授权位置后，我会搜索附近地点并规划路线。") }
     DisposableEffect(mapLibreNavigation) {
         onDispose { mapLibreNavigation.destroy() }
     }
 
-    fun updateLocation(value: Location?, source: String) {
+    fun updateLocation(value: Location?) {
         if (value == null) {
             location = null
             locationStatus = "暂未获取到有效位置"
@@ -178,15 +162,11 @@ private fun AIMapAgentApp(context: Context) {
             locationStatus = "定位结果已过期，请重新定位"
             return
         }
-        val normalized = if (source == "amap") {
-            Location(value)
-        } else {
-            val (longitude, latitude) = GeoCoordinate.wgs84ToGcj02(value.longitude, value.latitude)
-            Location(value).apply { this.longitude = longitude; this.latitude = latitude }
-        }
+        val (longitude, latitude) = GeoCoordinate.wgs84ToGcj02(value.longitude, value.latitude)
+        val normalized = Location(value).apply { this.longitude = longitude; this.latitude = latitude }
         location = normalized
         coordinateSystem = "gcj02"
-        locationStatus = if (source == "amap") "已获取高德定位（GCJ-02）" else "系统 WGS-84 已转换为 GCJ-02"
+        locationStatus = "系统定位已连接 · WGS-84 已转换为 GCJ-02"
     }
 
     fun startLocation() {
@@ -196,34 +176,8 @@ private fun AIMapAgentApp(context: Context) {
             locationStatus = "需要位置权限才能搜索附近地点"
             return
         }
-        if (amapKey.isNotBlank()) {
-            try {
-                amapLocationClient?.stopLocation()
-                amapLocationClient?.onDestroy()
-                amapLocationClient = AMapLocationClient(context).also { client ->
-                    client.setLocationListener(object : AMapLocationListener {
-                        override fun onLocationChanged(value: AMapLocation?) {
-                            if (value != null && value.errorCode == 0) updateLocation(value, "amap")
-                            else {
-                                location = null
-                                locationStatus = "高德定位失败，请检查定位权限和网络"
-                            }
-                        }
-                    })
-                    client.setLocationOption(AMapLocationClientOption().apply {
-                        isOnceLocation = true
-                        isNeedAddress = true
-                        locationPurpose = AMapLocationClientOption.AMapLocationPurpose.SignIn
-                    })
-                    client.startLocation()
-                    locationStatus = "正在使用高德定位"
-                }
-            } catch (_: Exception) {
-                readSystemLocation(context, ::updateLocation)
-            }
-        } else {
-            readSystemLocation(context, ::updateLocation)
-        }
+        locationStatus = "正在获取系统定位"
+        readSystemLocation(context, ::updateLocation)
     }
 
     val requestPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
@@ -240,8 +194,6 @@ private fun AIMapAgentApp(context: Context) {
     LaunchedEffect(Unit) {
         AgentApiClient.configureBackend(
             apiBaseUrl = apiBaseUrl,
-            amapWebKey = amapWebKey,
-            amapMcpKey = amapMcpKey,
             llmProvider = llmProvider,
             llmProtocol = llmProtocol,
             llmModel = llmModel,
@@ -255,12 +207,6 @@ private fun AIMapAgentApp(context: Context) {
         else requestPermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
     }
 
-    DisposableEffect(Unit) {
-        onDispose {
-            amapLocationClient?.stopLocation()
-            amapLocationClient?.onDestroy()
-        }
-    }
 
     if (showBackendDialog) {
         AlertDialog(
@@ -271,10 +217,8 @@ private fun AIMapAgentApp(context: Context) {
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(value = backendDraft, onValueChange = { backendDraft = it }, singleLine = true, label = { Text("API Base URL") })
                 Spacer(Modifier.height(8.dp))
-                Text("AMap", style = MaterialTheme.typography.titleSmall)
-                OutlinedTextField(value = amapKeyDraft, onValueChange = { amapKeyDraft = it }, singleLine = true, label = { Text("Android Key") }, visualTransformation = PasswordVisualTransformation())
-                OutlinedTextField(value = amapWebKey, onValueChange = { amapWebKey = it }, singleLine = true, label = { Text("Web Service Key") }, visualTransformation = PasswordVisualTransformation())
-                OutlinedTextField(value = amapMcpKey, onValueChange = { amapMcpKey = it }, singleLine = true, label = { Text("MCP Key") }, visualTransformation = PasswordVisualTransformation())
+                Text("Open map stack", style = MaterialTheme.typography.titleSmall)
+                Text("MapLibre · OpenStreetMap · Nominatim · OSRM · Valhalla", style = MaterialTheme.typography.bodySmall, color = Color(0xFF64748B))
                 Spacer(Modifier.height(8.dp))
                 Text("LLM", style = MaterialTheme.typography.titleSmall)
                 OutlinedTextField(value = llmProvider, onValueChange = { llmProvider = it }, singleLine = true, label = { Text("Provider") })
@@ -286,11 +230,7 @@ private fun AIMapAgentApp(context: Context) {
             } },
             confirmButton = { TextButton(enabled = !settingsSaving, onClick = {
                 val normalizedApiUrl = backendDraft.trim().trimEnd('/')
-                val normalizedAmapKey = amapKeyDraft.trim()
                 apiBaseUrl = normalizedApiUrl
-                amapKey = normalizedAmapKey
-                amapWebKey = amapWebKey.trim()
-                amapMcpKey = amapMcpKey.trim()
                 llmProvider = llmProvider.trim()
                 llmProtocol = llmProtocol.trim()
                 llmModel = llmModel.trim()
@@ -299,9 +239,6 @@ private fun AIMapAgentApp(context: Context) {
                 llmResponsesUrl = llmResponsesUrl.trim()
                 context.getSharedPreferences("ai_map_agent", Context.MODE_PRIVATE).edit()
                     .putString("api_base_url", normalizedApiUrl)
-                    .putString("amap_android_key", normalizedAmapKey)
-                    .putString("amap_web_key", amapWebKey)
-                    .putString("amap_mcp_key", amapMcpKey)
                     .putString("llm_provider", llmProvider)
                     .putString("llm_protocol", llmProtocol)
                     .putString("llm_model", llmModel)
@@ -309,14 +246,9 @@ private fun AIMapAgentApp(context: Context) {
                     .putString("llm_base_url", llmBaseUrl)
                     .putString("llm_responses_url", llmResponsesUrl)
                     .apply()
-                if (normalizedAmapKey.isNotBlank()) {
-                    MapsInitializer.setApiKey(normalizedAmapKey)
-                    AMapNavi.setApiKey(context, normalizedAmapKey)
-                    startLocation()
-                }
                 settingsSaving = true
                 scope.launch {
-                    val applied = AgentApiClient.configureBackend(normalizedApiUrl, amapWebKey, amapMcpKey, llmProvider, llmProtocol, llmModel, llmApiKey, llmBaseUrl, llmResponsesUrl)
+                    val applied = AgentApiClient.configureBackend(normalizedApiUrl, llmProvider, llmProtocol, llmModel, llmApiKey, llmBaseUrl, llmResponsesUrl)
                     settingsSaving = false
                     locationStatus = if (applied) "Settings saved and sent to backend" else "Settings saved locally; backend update failed"
                     showBackendDialog = false
@@ -336,7 +268,7 @@ private fun AIMapAgentApp(context: Context) {
                         }
                     },
                     actions = {
-                        IconButton(onClick = { backendDraft = apiBaseUrl; amapKeyDraft = amapKey; showBackendDialog = true }) {
+                        IconButton(onClick = { backendDraft = apiBaseUrl; showBackendDialog = true }) {
                             Icon(Icons.Default.Settings, "Settings", tint = Color(0xFF475569))
                         }
                     },
@@ -487,20 +419,12 @@ private fun AIMapAgentApp(context: Context) {
                                 }
                             }
                             if (route != null && selectedMarker != null) {
-                                if (route!!.mode == "transit") {
-                                    TextButton(onClick = { messages.add("AI：公交路线不能直接启动驾车/步行导航，请按公交路线出行。") }) { Text("公交不支持实时导航") }
-                                } else if (amapKey.isNotBlank() && location != null) {
-                                    Button(onClick = { launchAmapNavigation(context, location!!, selectedMarker!!, route!!.mode) }) {
-                                        Icon(Icons.Default.Navigation, null, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("开始导航")
-                                    }
-                                } else {
-                                    Button(onClick = {
-                                        val result = mapLibreNavigation.start(route!!.polyline, route!!.distanceMeters, route!!.durationSeconds, route!!.mode)
-                                        if (result.isSuccess) messages.add("MapLibre 实时导航已启动，正在接收位置进度")
-                                        else messages.add("MapLibre 导航启动失败：${result.exceptionOrNull()?.message ?: "未知错误"}")
-                                    }) {
-                                        Icon(Icons.Default.Navigation, null, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("启动 MapLibre 导航")
-                                    }
+                                Button(onClick = {
+                                    val result = mapLibreNavigation.start(route!!.polyline, route!!.distanceMeters, route!!.durationSeconds, route!!.mode)
+                                    if (result.isSuccess) messages.add("MapLibre 实时导航已启动，正在接收位置进度")
+                                    else messages.add("MapLibre 导航启动失败：${result.exceptionOrNull()?.message ?: "未知错误"}")
+                                }) {
+                                    Icon(Icons.Default.Navigation, null, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("启动 MapLibre 导航")
                                 }
                             }
                         }
@@ -585,22 +509,8 @@ private fun routeGeoJson(routePoints: List<RoutePoint>): String {
         .toString()
 }
 
-private fun launchAmapNavigation(context: Context, origin: Location, destination: MapMarker, mode: String) {
-    val start = Poi("我的位置", LatLng(origin.latitude, origin.longitude), "")
-    val end = Poi(destination.name, LatLng(destination.latitude, destination.longitude), destination.id)
-    val naviType = when (mode) {
-        "walking" -> AmapNaviType.WALK
-        "bicycling" -> AmapNaviType.RIDE
-        "driving" -> AmapNaviType.DRIVER
-        else -> return
-    }
-    val params = AmapNaviParams(start, emptyList(), end, naviType)
-    AmapNaviPage.getInstance().showRouteActivity(context, params, null)
-}
-
 private fun loadBackendUrl(context: Context): String = context.getSharedPreferences("ai_map_agent", Context.MODE_PRIVATE).getString("api_base_url", BuildConfig.API_BASE_URL) ?: BuildConfig.API_BASE_URL
 
-private fun loadAmapKey(context: Context): String = context.getSharedPreferences("ai_map_agent", Context.MODE_PRIVATE).getString("amap_android_key", BuildConfig.AMAP_ANDROID_KEY).orEmpty().trim()
 
 private fun loadSetting(context: Context, name: String, fallback: String = ""): String = context.getSharedPreferences("ai_map_agent", Context.MODE_PRIVATE).getString(name, fallback).orEmpty()
 
@@ -613,19 +523,19 @@ private fun formatRoute(route: RouteData): String {
 
 private fun Double.formatOne(): String = String.format(java.util.Locale.US, "%.1f", this)
 
-private fun readSystemLocation(context: Context, onResult: (Location?, String) -> Unit) {
+private fun readSystemLocation(context: Context, onResult: (Location?) -> Unit) {
     val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
     val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-    if (!fine && !coarse) { onResult(null, "缺少位置权限"); return }
+    if (!fine && !coarse) { onResult(null); return }
     val manager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
     val value = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER).mapNotNull { runCatching { manager.getLastKnownLocation(it) }.getOrNull() }.maxByOrNull { it.time }
-    if (value != null && System.currentTimeMillis() - value.time <= 120_000L) { onResult(value, "system"); return }
-    onResult(null, "正在等待系统定位")
+    if (value != null && System.currentTimeMillis() - value.time <= 120_000L) { onResult(value); return }
+    onResult(null)
     runCatching {
         val listener = object : LocationListener {
             override fun onLocationChanged(location: Location) {
                 manager.removeUpdates(this)
-                onResult(location, "system")
+                onResult(location)
             }
         }
         manager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 0L, 0f, listener, Looper.getMainLooper())
@@ -635,8 +545,6 @@ private fun readSystemLocation(context: Context, onResult: (Location?, String) -
 private object AgentApiClient {
     suspend fun configureBackend(
         apiBaseUrl: String,
-        amapWebKey: String,
-        amapMcpKey: String,
         llmProvider: String,
         llmProtocol: String,
         llmModel: String,
@@ -653,8 +561,7 @@ private object AgentApiClient {
                 setRequestProperty("Content-Type", "application/json")
             }
             val body = JSONObject().apply {
-                put("amap_web_key", amapWebKey.ifBlank { JSONObject.NULL })
-                put("amap_mcp_key", amapMcpKey.ifBlank { JSONObject.NULL })
+                put("map_provider", "osm")
                 put("llm_provider", llmProvider.ifBlank { JSONObject.NULL })
                 put("llm_protocol", llmProtocol.ifBlank { JSONObject.NULL })
                 put("llm_model", llmModel.ifBlank { JSONObject.NULL })
@@ -706,5 +613,5 @@ private object AgentApiClient {
         }.getOrElse { AgentResponse("路线请求异常：${it.message ?: "未知错误"}", emptyList(), null) }
     }
 
-    suspend fun detail(id: String, baseUrl: String): String? = withContext(Dispatchers.IO) { runCatching { val connection = URL(baseUrl.trimEnd('/') + "/api/v1/amap/places/detail?id=" + java.net.URLEncoder.encode(id, "UTF-8")).openConnection() as HttpURLConnection; connection.connectTimeout = 8_000; connection.readTimeout = 15_000; if (connection.responseCode !in 200..299) return@withContext null; val json = JSONObject(connection.inputStream.bufferedReader().use { it.readText() }); json.optString("info").ifBlank { json.optJSONObject("pois")?.toString() ?: json.toString() } }.getOrNull() }
+    suspend fun detail(id: String, baseUrl: String): String? = withContext(Dispatchers.IO) { runCatching { val connection = URL(baseUrl.trimEnd('/') + "/api/v1/places/detail?id=" + java.net.URLEncoder.encode(id, "UTF-8")).openConnection() as HttpURLConnection; connection.connectTimeout = 8_000; connection.readTimeout = 15_000; if (connection.responseCode !in 200..299) return@withContext null; val json = JSONObject(connection.inputStream.bufferedReader().use { it.readText() }); json.optString("info").ifBlank { json.toString() } }.getOrNull() }
 }

@@ -71,7 +71,7 @@ def normalize_osm_poi(element: dict[str, Any], origin: tuple[float, float] | Non
     if origin and longitude is not None and latitude is not None:
         distance = _distance_meters(origin[0], origin[1], longitude, latitude)
     return {
-        "id": str(element.get("id") or tags.get("name") or "osm-unknown"),
+        "id": f"{element.get('type', 'node')}/{element.get('id')}" if element.get("id") is not None else str(tags.get("name") or "osm-unknown"),
         "name": str(tags.get("name") or tags.get("amenity") or "OSM place"),
         "category": str(tags.get("amenity") or tags.get("shop") or tags.get("tourism") or "POI"),
         "address": address,
@@ -127,6 +127,14 @@ class OpenStreetMapClient:
     async def reverse_geocode(self, location: str, extensions: str = "all") -> Any:
         longitude, latitude = location.split(",", 1)
         return await self._get(settings.osm_nominatim_url, "/reverse", {"lon": longitude, "lat": latitude, "format": "jsonv2", "zoom": 18, "addressdetails": 1})
+
+    async def place_detail(self, place_id: str) -> Any:
+        prefix = "N"
+        if "/" in place_id:
+            kind, value = place_id.split("/", 1)
+            prefix = {"node": "N", "way": "W", "relation": "R"}.get(kind.lower(), "N")
+            place_id = value
+        return await self._get(settings.osm_nominatim_url, "/lookup", {"osm_ids": f"{prefix}{place_id}", "format": "jsonv2", "addressdetails": 1})
 
     async def search_around(self, location: str, keywords: str = "restaurant", radius: int = 3000, **_: Any) -> dict[str, Any]:
         longitude, latitude = map(float, location.split(",", 1))

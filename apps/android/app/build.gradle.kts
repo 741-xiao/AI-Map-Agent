@@ -16,7 +16,6 @@ val releaseKeyPassword = System.getenv("GEOAGENT_RELEASE_KEY_PASSWORD")
 val releaseKeyAlias = System.getenv("GEOAGENT_RELEASE_KEY_ALIAS") ?: "geoagent"
 val releaseSigningAvailable = File(releaseKeystorePath).exists() &&
     !releaseStorePassword.isNullOrBlank() && !releaseKeyPassword.isNullOrBlank()
-val amapAndroidKey = System.getenv("AMAP_ANDROID_KEY") ?: ""
 val apiBaseUrl = System.getenv("AI_MAP_API_BASE_URL") ?: "http://10.0.2.2:8000"
 android {
     namespace = "com.geoagent.ai"
@@ -30,8 +29,6 @@ android {
         versionName = "0.2.0"
 
         buildConfigField("String", "API_BASE_URL", "\"${apiBaseUrl.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
-        buildConfigField("String", "AMAP_ANDROID_KEY", "\"${amapAndroidKey.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
-        manifestPlaceholders["AMAP_ANDROID_KEY"] = amapAndroidKey
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
         ndk { abiFilters += setOf("armeabi-v7a", "arm64-v8a") }
@@ -103,10 +100,7 @@ dependencies {
         exclude(group = "org.maplibre.gl", module = "geojson")
         exclude(group = "org.maplibre.gl", module = "turf")
     }
-    // Open navigation engine. The route backend remains injectable, so AMap and
-    // MapLibre can be selected without changing the agent contract.
-    // Official AMap Android Navigation SDK. It includes the 3D map engine.
-    implementation("com.amap.api:navi-3dmap-location-search:10.0.700_3dmap10.0.700_loc6.4.5_sea9.7.2")
+    // Open navigation engine backed by the OpenStreetMap route contract.
     debugImplementation("androidx.compose.ui:ui-tooling")
 
     testImplementation("junit:junit:4.13.2")

@@ -149,6 +149,7 @@ async def places_around(longitude: float, latitude: float, keywords: str = "щенх
     try: return await amap_client().search_around(f"{longitude:.6f},{latitude:.6f}", keywords, radius)
     except (AmapError, OsmError) as exc: raise HTTPException(status_code=503, detail=str(exc)) from exc
 
+@app.get("/api/v1/places/detail")
 @app.get("/api/v1/amap/places/detail")
 async def place_detail(id: str):
     try: return await amap_client().place_detail(id)
