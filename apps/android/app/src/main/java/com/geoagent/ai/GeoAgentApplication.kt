@@ -7,5 +7,6 @@ class GeoAgentApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         MapLibre.getInstance(this)
+        OfflineMapPackManager(this).seedBundledTiles()
     }
 }

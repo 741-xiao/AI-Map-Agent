@@ -7,6 +7,7 @@ import org.maplibre.android.offline.OfflineManager
 import org.maplibre.android.offline.OfflineRegion
 import org.maplibre.android.offline.OfflineRegionStatus
 import org.maplibre.android.offline.OfflineTilePyramidRegionDefinition
+import java.util.zip.ZipInputStream
 
 internal data class OfflinePackProgress(
     val id: String,
@@ -19,7 +20,31 @@ internal data class OfflinePackProgress(
 )
 
 internal class OfflineMapPackManager(context: Context) {
-    private val manager = OfflineManager.getInstance(context.applicationContext)
+    private val appContext = context.applicationContext
+    private val manager = OfflineManager.getInstance(appContext)
+
+    fun seedBundledTiles() {
+        Thread {
+            runCatching {
+                appContext.assets.open("offline_tiles.zip").use { input ->
+                    ZipInputStream(input).use { zip ->
+                        var entry = zip.nextEntry
+                        while (entry != null) {
+                            if (!entry.isDirectory && entry.name.endsWith(".png")) {
+                                val parts = entry.name.removeSuffix(".png").split('/')
+                                if (parts.size == 3) {
+                                    val url = "https://tile.openstreetmap.de/${parts[0]}/${parts[1]}/${parts[2]}.png"
+                                    manager.putResourceWithUrl(url, zip.readBytes(), System.currentTimeMillis(), 0L, "bundled", false)
+                                }
+                            }
+                            zip.closeEntry()
+                            entry = zip.nextEntry
+                        }
+                    }
+                }
+            }
+        }.start()
+    }
 
     fun setCacheLimit(bytes: Long = 600_000_000L) {
         manager.setMaximumAmbientCacheSize(bytes, object : OfflineManager.FileSourceCallback {

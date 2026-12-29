@@ -118,7 +118,7 @@ private const val OPEN_MAP_STYLE_URL = "https://tiles.openfreemap.org/styles/bri
 private const val FALLBACK_MAP_STYLE_JSON = """
 {
   "version": 8,
-  "sources": {"osm": {"type": "raster", "tiles": ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"], "tileSize": 256, "maxzoom": 19}},
+  "sources": {"osm": {"type": "raster", "tiles": ["https://tile.openstreetmap.de/{z}/{x}/{y}.png"], "tileSize": 256, "maxzoom": 19}},
   "layers": [
     {"id": "background", "type": "background", "paint": {"background-color": "#bfe7ff"}},
     {"id": "osm", "type": "raster", "source": "osm"}
