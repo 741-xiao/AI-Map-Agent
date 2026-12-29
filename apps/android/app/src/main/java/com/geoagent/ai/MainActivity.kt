@@ -98,25 +98,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 private const val DEFAULT_API_BASE_URL = "https://ai-map-agent.onrender.com"
-private const val OPEN_MAP_STYLE_JSON = """
-{
-  "version": 8,
-  "sources": {
-    "osm": {
-      "type": "raster",
-      "tiles": ["https://a.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png"],
-      "tileSize": 256,
-      "minzoom": 0,
-      "maxzoom": 19,
-      "attribution": "© OpenStreetMap contributors © CARTO"
-    }
-  },
-  "layers": [
-    {"id": "background", "type": "background", "paint": {"background-color": "#dbeafe"}},
-    {"id": "osm", "type": "raster", "source": "osm"}
-  ]
-}
-"""
+private const val OPEN_MAP_STYLE_URL = "https://tiles.openfreemap.org/styles/bright"
 private val MAP_QUERY_PATTERN = Regex("附近|餐厅|饭店|美食|路线|导航|地图|位置|公里|地点|搜索|restaurant|route|navigate|directions", RegexOption.IGNORE_CASE)
 private fun looksLikeMapQuery(query: String): Boolean = MAP_QUERY_PATTERN.containsMatchIn(query)
 
@@ -486,7 +468,7 @@ private fun MapLibreMapCanvas(currentLocation: Location?, routePoints: List<Rout
                 // Start over mainland China so a cold start always shows a useful region.
                 map.moveCamera(MapLibreCameraUpdateFactory.newLatLngZoom(MapLibreLatLng(35.86, 104.19), 4.3))
                 map.addOnMapClickListener { point -> onMapTap(point.longitude, point.latitude); true }
-                map.setStyle(Style.Builder().fromJson(OPEN_MAP_STYLE_JSON)) { style ->
+                map.setStyle(Style.Builder().fromUri(OPEN_MAP_STYLE_URL)) { style ->
                     updateMapLibreRoute(map, style, routePoints, currentLocation)
                 }
             }

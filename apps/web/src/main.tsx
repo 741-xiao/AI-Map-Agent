@@ -56,7 +56,7 @@ function MapCanvas({ position, places, route, dark, selectedId, onSelect }: { po
       container: container.current,
       center,
       zoom: position ? 13 : 11,
-      style: { version: 8, sources: { osm: { type: 'raster', tiles: ['https://a.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png'], tileSize: 256, attribution: '© OpenStreetMap contributors © CARTO' } }, layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#dbeafe' } }, { id: 'osm', type: 'raster', source: 'osm' }] },
+      style: 'https://tiles.openfreemap.org/styles/bright',
     })
     map.current.addControl(new library.NavigationControl({ showCompass: false }), 'bottom-right')
     return () => { map.current?.remove(); map.current = null }
