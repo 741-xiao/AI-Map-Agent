@@ -56,6 +56,10 @@ cd apps/web; npm run build
 
 性能优化采用连接池、MCP 工具发现缓存、有限结果集和 MapLibre GPU 渲染。性能提升会以同一环境下的基准结果为准，不在没有测量时宣称固定倍数。
 
+## Render 免费部署
+
+仓库根目录的 `render.yaml` 可以从 GitHub 创建免费的 Docker Web Service。部署步骤见 `docs/RENDER_DEPLOY.md`。Render 免费服务会在 15 分钟无请求后休眠，SQLite 文件会在重启、重新部署或休眠后丢失，因此长期记忆上线前应切换到 Render Postgres。
+
 ## 上游源码
 
 执行 `scripts/fetch-upstream.ps1` 可刷新六个上游仓库的浅克隆。请先阅读各仓库许可证，再把需要的代码复制到产品模块。

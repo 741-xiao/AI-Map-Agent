@@ -1,0 +1,31 @@
+services:
+  - type: web
+    name: ai-map-agent-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: CORS_ORIGINS
+        sync: false
+      - key: AMAP_WEB_KEY
+        sync: false
+      - key: AMAP_MCP_KEY
+        sync: false
+      - key: LLM_PROVIDER
+        sync: false
+      - key: LLM_PROTOCOL
+        sync: false
+      - key: LLM_MODEL
+        sync: false
+      - key: LLM_API_KEY
+        sync: false
+      - key: LLM_BASE_URL
+        sync: false
+      - key: LLM_RESPONSES_URL
+        sync: false
+      - key: DISABLE_MODELS
+        value: "false"
