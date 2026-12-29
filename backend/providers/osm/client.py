@@ -86,6 +86,15 @@ def normalize_osm_poi(element: dict[str, Any], origin: tuple[float, float] | Non
     }
 
 
+def normalize_nominatim_poi(item: dict[str, Any], origin: tuple[float, float] | None = None) -> dict[str, Any]:
+    tags = {"name": item.get("name") or item.get("display_name", "").split(",", 1)[0], "amenity": item.get("type") or item.get("category") or "place"}
+    element = {"id": item.get("place_id"), "lon": item.get("lon"), "lat": item.get("lat"), "tags": tags}
+    result = normalize_osm_poi(element, origin)
+    result["address"] = item.get("display_name") or result["address"]
+    result["raw"] = item
+    return result
+
+
 class OpenStreetMapClient:
     def __init__(self, timeout: float | None = None):
         self.timeout = timeout or settings.osm_timeout_seconds
@@ -124,8 +133,23 @@ class OpenStreetMapClient:
         keyword = _escape_overpass(keywords)
         amenity = "restaurant|cafe|fast_food|pub|bar|food_court" if keyword in {"restaurant", "餐厅", "美食", "饭店"} else "restaurant|cafe|fast_food|pub|bar|food_court"
         query = f"""[out:json][timeout:20];(nwr[amenity~\"^{amenity}$\"](around:{min(radius, 50000)},{latitude},{longitude});nwr[name~\"{keyword}\",i](around:{min(radius, 50000)},{latitude},{longitude}););out center tags;"""
-        payload = await self._post_overpass(query)
-        pois = [normalize_osm_poi(item, (longitude, latitude)) for item in payload.get("elements", []) if isinstance(item, dict)]
+        try:
+            payload = await self._post_overpass(query)
+            pois = [normalize_osm_poi(item, (longitude, latitude)) for item in payload.get("elements", []) if isinstance(item, dict)]
+        except OsmError:
+            # Public Overpass nodes can reject cloud egress. Nominatim provides a
+            # bounded low-volume fallback for interactive searches.
+            delta_lat = min(radius, 50000) / 111_000
+            delta_lon = min(radius, 50000) / max(111_000 * math.cos(math.radians(latitude)), 1)
+            payload = await self._get(settings.osm_nominatim_url, "/search", {
+                "q": keyword or "restaurant",
+                "format": "jsonv2",
+                "limit": 25,
+                "addressdetails": 1,
+                "viewbox": f"{longitude - delta_lon},{latitude + delta_lat},{longitude + delta_lon},{latitude - delta_lat}",
+                "bounded": 1,
+            })
+            pois = [normalize_nominatim_poi(item, (longitude, latitude)) for item in payload if isinstance(item, dict)]
         return {"status": "1", "info": "OK", "pois": sorted(pois, key=lambda item: item.get("distance_meters") or 10**9)}
 
     async def _osrm_route(self, mode: str, origin: str, destination: str) -> dict[str, Any]:

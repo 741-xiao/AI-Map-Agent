@@ -7,7 +7,7 @@ from backend.agents.planner.planner import create_plan
 from backend.core.route_parser import summarize_route
 from backend.memory.store import InMemoryHistory, SQLiteMemoryStore
 from backend.providers.amap.client import normalize_poi
-from backend.providers.osm.client import normalize_osm_poi
+from backend.providers.osm.client import normalize_nominatim_poi, normalize_osm_poi
 
 
 @given(
@@ -90,3 +90,10 @@ def test_osm_poi_normalization_returns_the_shared_place_contract(longitude, lati
     assert result["category"] == "cafe"
     assert result["distance_meters"] == 0
     assert result["rating_known"] is False
+
+
+def test_nominatim_fallback_normalization_keeps_display_address():
+    result = normalize_nominatim_poi({"place_id": 9, "name": "Cafe", "type": "cafe", "lon": "116.4", "lat": "39.9", "display_name": "Cafe, Beijing"}, (116.4, 39.9))
+    assert result["name"] == "Cafe"
+    assert result["address"] == "Cafe, Beijing"
+    assert result["distance_meters"] == 0
