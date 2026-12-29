@@ -115,6 +115,16 @@ import com.geoagent.ai.ui.navigation.WorkspaceDestination
 
 private const val DEFAULT_API_BASE_URL = "https://ai-map-agent.onrender.com"
 private const val OPEN_MAP_STYLE_URL = "https://tiles.openfreemap.org/styles/bright"
+private const val FALLBACK_MAP_STYLE_JSON = """
+{
+  "version": 8,
+  "sources": {"osm": {"type": "raster", "tiles": ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"], "tileSize": 256, "maxzoom": 19}},
+  "layers": [
+    {"id": "background", "type": "background", "paint": {"background-color": "#bfe7ff"}},
+    {"id": "osm", "type": "raster", "source": "osm"}
+  ]
+}
+"""
 private val MAP_QUERY_PATTERN = Regex("附近|餐厅|饭店|美食|路线|导航|地图|位置|公里|地点|搜索|restaurant|route|navigate|directions", RegexOption.IGNORE_CASE)
 private fun looksLikeMapQuery(query: String): Boolean = MAP_QUERY_PATTERN.containsMatchIn(query)
 
@@ -630,14 +640,21 @@ private fun MapLibreMapCanvas(currentLocation: Location?, routePoints: List<Rout
     val lifecycleOwner = LocalLifecycleOwner.current
     AndroidView(factory = {
         mapView.apply {
+            setBackgroundColor(android.graphics.Color.rgb(191, 231, 255))
             onCreate(null)
             getMapAsync { map ->
                 // Start over mainland China so a cold start always shows a useful region.
                 map.moveCamera(MapLibreCameraUpdateFactory.newLatLngZoom(MapLibreLatLng(35.86, 104.19), 4.3))
                 map.addOnMapClickListener { point -> onMapTap(point.longitude, point.latitude); true }
-                map.setStyle(Style.Builder().fromUri(OPEN_MAP_STYLE_URL)) { style ->
-                    updateMapLibreRoute(map, style, routePoints, currentLocation)
+                map.setStyle(Style.Builder().fromJson(FALLBACK_MAP_STYLE_JSON)) { fallback ->
+                    updateMapLibreRoute(map, fallback, routePoints, currentLocation)
+                    map.setStyle(Style.Builder().fromUri(OPEN_MAP_STYLE_URL)) { style ->
+                        updateMapLibreRoute(map, style, routePoints, currentLocation)
+                    }
                 }
+                mapView.postDelayed({
+                    if (map.style == null) map.setStyle(Style.Builder().fromJson(FALLBACK_MAP_STYLE_JSON)) { style -> updateMapLibreRoute(map, style, routePoints, currentLocation) }
+                }, 8_000L)
             }
         }
     }, modifier = Modifier.fillMaxSize(), update = { view ->
