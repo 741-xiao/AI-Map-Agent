@@ -110,6 +110,7 @@ import java.net.URL
 import com.geoagent.ai.ui.components.WorkspaceTabBar
 import com.geoagent.ai.ui.components.AbyssSplash
 import com.geoagent.ai.ui.components.WorldMonitorScreen
+import com.geoagent.ai.ui.components.OfflinePackScreen
 import com.geoagent.ai.ui.navigation.WorkspaceDestination
 
 private const val DEFAULT_API_BASE_URL = "https://ai-map-agent.onrender.com"
@@ -476,6 +477,8 @@ private fun AIMapAgentApp(context: Context) {
                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                     if (workspace == WorkspaceDestination.ABYSS) {
                         WorldMonitorScreen(Modifier.fillMaxSize())
+                    } else if (workspace == WorkspaceDestination.OFFLINE) {
+                        OfflinePackScreen(Modifier.fillMaxSize())
                     } else {
                     Surface(
                         modifier = Modifier.align(Alignment.TopEnd).padding(12.dp),
