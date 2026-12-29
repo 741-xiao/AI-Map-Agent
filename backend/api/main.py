@@ -60,6 +60,10 @@ async def update_config(request: RuntimeConfigRequest) -> dict:
     for field in ("amap_web_key", "amap_mcp_key", "llm_api_key", "llm_base_url", "llm_responses_url"):
         value = getattr(request, field)
         setattr(settings, field, value.strip() if isinstance(value, str) and value.strip() else None)
+        # Values supplied by the trusted client are explicit runtime settings.
+        # Mark model and endpoint fields so the Responses registry accepts them.
+        if field in {"llm_model", "llm_responses_url"}:
+            settings.model_fields_set.add(field)
     for field in ("llm_provider", "llm_protocol", "llm_model", "map_provider"):
         value = getattr(request, field)
         if value is not None and value.strip():
