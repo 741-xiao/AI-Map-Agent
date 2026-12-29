@@ -642,6 +642,10 @@ private fun MapLibreMapCanvas(currentLocation: Location?, routePoints: List<Rout
         mapView.apply {
             setBackgroundColor(android.graphics.Color.rgb(191, 231, 255))
             onCreate(null)
+            // Compose can attach after the Activity has already emitted ON_START/ON_RESUME.
+            // Start the MapView explicitly so the first frame is rendered on a warm Activity.
+            onStart()
+            onResume()
             getMapAsync { map ->
                 // Start over mainland China so a cold start always shows a useful region.
                 map.moveCamera(MapLibreCameraUpdateFactory.newLatLngZoom(MapLibreLatLng(35.86, 104.19), 4.3))
