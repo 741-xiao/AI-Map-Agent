@@ -7,7 +7,7 @@
 
     <application
         android:allowBackup="true"
-        android:label="AI Map Agent"
+        android:label="smooth map agent"
         android:name=".GeoAgentApplication"
         android:supportsRtl="true"
         android:theme="@style/Theme.AIMapAgent">

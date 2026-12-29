@@ -33,6 +33,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AddLocation
@@ -56,6 +57,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -91,12 +93,8 @@ import com.amap.api.location.AMapLocation
 import com.amap.api.location.AMapLocationClient
 import com.amap.api.location.AMapLocationListener
 import com.amap.api.location.AMapLocationClientOption
-import com.amap.api.maps.CameraUpdateFactory
-import com.amap.api.maps.MapView
 import com.amap.api.maps.MapsInitializer
 import com.amap.api.maps.model.LatLng
-import com.amap.api.maps.model.MarkerOptions
-import com.amap.api.maps.model.PolylineOptions
 import com.amap.api.maps.model.Poi
 import com.amap.api.navi.AmapNaviPage
 import com.amap.api.navi.AmapNaviParams
@@ -331,43 +329,59 @@ private fun AIMapAgentApp(context: Context) {
         Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFFF5F7FB)) {
             Column(modifier = Modifier.fillMaxSize()) {
                 TopAppBar(
-                    title = { Text("AI Map Agent", fontWeight = FontWeight.Bold) },
-                    actions = { IconButton(onClick = { backendDraft = apiBaseUrl; amapKeyDraft = amapKey; showBackendDialog = true }) { Icon(Icons.Default.Settings, "Settings") } }
+                    title = {
+                        Column(verticalArrangement = Arrangement.spacedBy((-2).dp)) {
+                            Text("smooth map agent", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
+                            Text("AI navigation · MapLibre ready", style = MaterialTheme.typography.labelSmall, color = Color(0xFF64748B))
+                        }
+                    },
+                    actions = {
+                        IconButton(onClick = { backendDraft = apiBaseUrl; amapKeyDraft = amapKey; showBackendDialog = true }) {
+                            Icon(Icons.Default.Settings, "Settings", tint = Color(0xFF475569))
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
                 )
                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                     MapCanvas(
-                        hasAmapKey = amapKey.isNotBlank(),
-                        markers = markers,
                         currentLocation = location,
                         routePoints = route?.polyline.orEmpty(),
-                        focusRequest = focusRequest,
                         onMapTap = { longitude, latitude ->
-                            messages.add("AI：已选择地图位置 %.6f, %.6f，可继续查询该位置。".format(longitude, latitude))
-                        },
-                        onMarkerTap = { markerId -> selectedMarker = markers.firstOrNull { it.id == markerId } }
+                            messages.add("已选择地图位置 %.6f, %.6f，可继续查询".format(longitude, latitude))
+                        }
                     )
-                    Card(modifier = Modifier.align(Alignment.TopStart).padding(12.dp), colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.94f)), shape = RoundedCornerShape(14.dp)) {
-                        Column(modifier = Modifier.padding(12.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.MyLocation, null, tint = Color(0xFF2563EB), modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(locationStatus, style = MaterialTheme.typography.labelMedium)
+                    Card(
+                        modifier = Modifier.align(Alignment.TopStart).padding(16.dp),
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.96f)),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+                    ) {
+                        Row(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(modifier = Modifier.size(38.dp).background(Color(0xFFE8F0FF), CircleShape), contentAlignment = Alignment.Center) {
+                                Icon(Icons.Default.MyLocation, null, tint = Color(0xFF2563EB), modifier = Modifier.size(20.dp))
                             }
-                            location?.let { Text("%.6f, %.6f · %s".format(it.longitude, it.latitude, coordinateSystem), style = MaterialTheme.typography.labelSmall) }
+                            Spacer(Modifier.width(10.dp))
+                            Column(modifier = Modifier.width(156.dp)) {
+                                Text(if (location != null) "定位已连接" else "等待定位", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = Color(0xFF0F172A))
+                                Text(if (location != null) "实时位置已就绪" else "开启权限后开始探索", style = MaterialTheme.typography.labelSmall, color = Color(0xFF64748B))
+                            }
+                            TextButton(onClick = { focusRequest += 1; startLocation() }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp)) {
+                                Text("更新", color = Color(0xFF2563EB), fontWeight = FontWeight.SemiBold)
+                            }
                         }
                     }
                     if (markers.isNotEmpty()) {
-                        Card(modifier = Modifier.align(Alignment.TopEnd).padding(12.dp), colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.94f))) {
-                            Text("${markers.size} 个结果", modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), style = MaterialTheme.typography.labelMedium)
+                        Surface(modifier = Modifier.align(Alignment.TopEnd).padding(16.dp), shape = RoundedCornerShape(50), color = Color(0xFF0F172A).copy(alpha = 0.88f), shadowElevation = 6.dp) {
+                            Text("${markers.size} 个地点", modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp), style = MaterialTheme.typography.labelMedium, color = Color.White, fontWeight = FontWeight.SemiBold)
                         }
                     }
                     selectedMarker?.let { marker ->
-                        Card(modifier = Modifier.align(Alignment.BottomStart).padding(12.dp), colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.96f))) {
-                            Column(modifier = Modifier.padding(12.dp)) {
-                                Text(marker.name, fontWeight = FontWeight.Bold)
-                                Text(marker.address ?: "地址未知", style = MaterialTheme.typography.labelSmall)
-                                Text(detailText ?: "可查询地点详情", style = MaterialTheme.typography.labelSmall)
-                                TextButton(onClick = { scope.launch { detailText = AgentApiClient.detail(marker.id, apiBaseUrl) ?: "详情暂无或查询失败" } }) { Text("查询详情") }
+                        Card(modifier = Modifier.align(Alignment.BottomStart).padding(16.dp), colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.97f)), shape = RoundedCornerShape(18.dp), elevation = CardDefaults.cardElevation(defaultElevation = 10.dp)) {
+                            Column(modifier = Modifier.padding(14.dp)) {
+                                Text(marker.name, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
+                                Text(marker.address ?: "地址未知", style = MaterialTheme.typography.labelSmall, color = Color(0xFF64748B))
+                                Text(detailText ?: "可查询地点详情", style = MaterialTheme.typography.labelSmall, color = Color(0xFF64748B))
+                                TextButton(onClick = { scope.launch { detailText = AgentApiClient.detail(marker.id, apiBaseUrl) ?: "暂无详情或查询失败" } }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 0.dp)) { Text("查看详情", color = Color(0xFF2563EB)) }
                             }
                         }
                     }
@@ -498,12 +512,8 @@ private fun AIMapAgentApp(context: Context) {
 }
 
 @Composable
-private fun MapCanvas(hasAmapKey: Boolean, markers: List<MapMarker>, currentLocation: Location?, routePoints: List<RoutePoint>, focusRequest: Int, onMapTap: (Double, Double) -> Unit, onMarkerTap: (String) -> Unit) {
-    if (hasAmapKey) {
-        AMapMapCanvas(markers, currentLocation, routePoints, focusRequest, onMapTap, onMarkerTap)
-    } else {
-        MapLibreMapCanvas(currentLocation, routePoints, onMapTap)
-    }
+private fun MapCanvas(currentLocation: Location?, routePoints: List<RoutePoint>, onMapTap: (Double, Double) -> Unit) {
+    MapLibreMapCanvas(currentLocation, routePoints, onMapTap)
 }
 
 @Composable
@@ -573,43 +583,6 @@ private fun routeGeoJson(routePoints: List<RoutePoint>): String {
         .put("properties", JSONObject())
         .put("geometry", JSONObject().put("type", "LineString").put("coordinates", coordinates))
         .toString()
-}
-
-@Composable
-private fun AMapMapCanvas(markers: List<MapMarker>, currentLocation: Location?, routePoints: List<RoutePoint>, focusRequest: Int, onMapTap: (Double, Double) -> Unit, onMarkerTap: (String) -> Unit) {
-    val context = LocalContext.current
-    val mapView = remember(context) { MapView(context) }
-    val lifecycleOwner = LocalLifecycleOwner.current
-    AndroidView(factory = {
-        mapView.apply {
-            onCreate(null)
-            map.setOnMapClickListener { point -> onMapTap(point.longitude, point.latitude) }
-            map.setOnMarkerClickListener { marker -> onMarkerTap(marker.snippet ?: ""); true }
-        }
-    }, modifier = Modifier.fillMaxSize(), update = { view ->
-        val map = view.map
-        map.clear()
-        currentLocation?.let { map.addMarker(MarkerOptions().position(LatLng(it.latitude, it.longitude)).title("我的位置")); map.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(it.latitude, it.longitude), 14f)) }
-        markers.forEach { marker -> map.addMarker(MarkerOptions().position(LatLng(marker.latitude, marker.longitude)).title(marker.name).snippet(marker.id)) }
-        if (routePoints.size > 1) map.addPolyline(PolylineOptions().addAll(routePoints.map { LatLng(it.latitude, it.longitude) }).width(12f).color(0xFF2563EB.toInt()))
-    })
-    DisposableEffect(mapView, lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_RESUME -> mapView.onResume()
-                Lifecycle.Event.ON_PAUSE -> mapView.onPause()
-                Lifecycle.Event.ON_DESTROY -> mapView.onDestroy()
-                else -> Unit
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) mapView.onResume()
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            mapView.onPause()
-            mapView.onDestroy()
-        }
-    }
 }
 
 private fun launchAmapNavigation(context: Context, origin: Location, destination: MapMarker, mode: String) {
