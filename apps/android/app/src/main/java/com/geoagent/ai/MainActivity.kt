@@ -90,6 +90,7 @@ import org.maplibre.android.style.layers.PropertyFactory.lineColor
 import org.maplibre.android.style.layers.PropertyFactory.lineWidth
 import org.maplibre.android.style.sources.GeoJsonSource
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -97,6 +98,8 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import com.geoagent.ai.ui.components.WorkspaceTabBar
+import com.geoagent.ai.ui.components.AbyssSplash
+import com.geoagent.ai.ui.components.WorldMonitorScreen
 import com.geoagent.ai.ui.navigation.WorkspaceDestination
 
 private const val DEFAULT_API_BASE_URL = "https://ai-map-agent.onrender.com"
@@ -123,8 +126,18 @@ private data class ChatReply(val message: String, val conversationId: String?, v
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { AIMapAgentApp(this) }
+        setContent { AbyssAppShell(this) }
     }
+}
+
+@Composable
+private fun AbyssAppShell(context: Context) {
+    var showSplash by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        delay(2600)
+        showSplash = false
+    }
+    if (showSplash) AbyssSplash() else AIMapAgentApp(context)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -312,6 +325,9 @@ private fun AIMapAgentApp(context: Context) {
                     }
                 )
                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    if (workspace == WorkspaceDestination.ABYSS) {
+                        WorldMonitorScreen(Modifier.fillMaxSize())
+                    } else {
                     MapCanvas(
                         currentLocation = location,
                         routePoints = route?.polyline.orEmpty(),
@@ -354,6 +370,7 @@ private fun AIMapAgentApp(context: Context) {
                             }
                         }
                     }
+                }
                 }
                 if (messages.size > 1) {
                     LazyColumn(modifier = Modifier.fillMaxWidth().height(130.dp).padding(horizontal = 12.dp), reverseLayout = true) {

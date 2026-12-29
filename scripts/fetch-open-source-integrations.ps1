@@ -13,6 +13,7 @@ $sources = [ordered]@{
   openai_agents_python = 'https://github.com/openai/openai-agents-python.git'
   modelcontextprotocol_python_sdk = 'https://github.com/modelcontextprotocol/python-sdk.git'
   compose_samples = 'https://github.com/android/compose-samples.git'
+  worldmonitor = 'https://github.com/koala73/worldmonitor.git'
 }
 foreach($entry in $sources.GetEnumerator()) {
   $destination = Join-Path $target $entry.Key

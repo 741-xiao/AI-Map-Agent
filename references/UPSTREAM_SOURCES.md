@@ -25,6 +25,7 @@ The repositories are downloaded locally under `references/upstream/` for review.
 | OpenAI Agents | [openai/openai-agents-python](https://github.com/openai/openai-agents-python) | shallow reference clone | Agent preset and tool boundary reference for the FastAPI adapter |
 | MCP Python SDK | [modelcontextprotocol/python-sdk](https://github.com/modelcontextprotocol/python-sdk) | shallow reference clone | MCP boundary reference, existing map MCP stays optional |
 | Jetchat | [android/compose-samples/tree/main/Jetchat](https://github.com/android/compose-samples/tree/main/Jetchat) | shallow reference clone | Compose conversation and navigation patterns |
+| World Monitor | [koala73/worldmonitor](https://github.com/koala73/worldmonitor) | shallow reference clone | AGPL-3.0 global intelligence dashboard. APK uses the official hosted dashboard in the ABYSS-Ω workspace |
 
 Refresh the local clones with `scripts/fetch-upstream.ps1`. Review license and source changes before copying code into a product module.
 
