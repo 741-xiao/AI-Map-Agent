@@ -242,6 +242,11 @@ private fun AIMapAgentApp(context: Context) {
                  Text("LibreChat agent", style = MaterialTheme.typography.titleSmall)
                  Text("支持自定义 Endpoint、长对话上下文和 Agent 预设。", style = MaterialTheme.typography.bodySmall, color = Color(0xFF64748B))
                  OutlinedTextField(value = agentPreset, onValueChange = { agentPreset = it }, singleLine = true, label = { Text("Agent preset") })
+                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                     listOf("general" to "通用", "map_navigator" to "地图", "research" to "研究", "code_assistant" to "代码").forEach { (id, label) ->
+                         TextButton(onClick = { agentPreset = id }) { Text(if (agentPreset == id) "[$label]" else label) }
+                     }
+                 }
                  OutlinedTextField(value = systemPrompt, onValueChange = { systemPrompt = it }, minLines = 3, label = { Text("System prompt") })
             } },
             confirmButton = { TextButton(enabled = !settingsSaving, onClick = {
