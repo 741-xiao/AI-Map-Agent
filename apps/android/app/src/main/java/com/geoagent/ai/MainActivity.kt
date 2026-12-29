@@ -172,6 +172,7 @@ private fun AIMapAgentApp(context: Context) {
     var settingsSaving by remember { mutableStateOf(false) }
     var showBackendDialog by remember { mutableStateOf(false) }
     var workspace by remember { mutableStateOf(WorkspaceDestination.NAVIGATE) }
+    var immersiveMap by remember { mutableStateOf(false) }
     var focusRequest by remember { mutableStateOf(0) }
     var locationStatus by remember { mutableStateOf("等待定位授权") }
     var query by remember { mutableStateOf("帮我找附近三公里以内的饭店，推荐几家合适的，并帮我规划路线") }
@@ -447,7 +448,7 @@ private fun AIMapAgentApp(context: Context) {
     MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF2563EB), secondary = Color(0xFF0EA5E9))) {
         Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFFF5F7FB)) {
             Column(modifier = Modifier.fillMaxSize()) {
-                TopAppBar(
+                if (!immersiveMap) TopAppBar(
                     title = {
                         Column(verticalArrangement = Arrangement.spacedBy((-2).dp)) {
                             Text("smooth map agent", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
@@ -461,7 +462,7 @@ private fun AIMapAgentApp(context: Context) {
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
                 )
-                WorkspaceTabBar(
+                if (!immersiveMap) WorkspaceTabBar(
                     selected = workspace,
                     onSelected = { destination ->
                         if (destination == WorkspaceDestination.SETTINGS) {
@@ -476,6 +477,16 @@ private fun AIMapAgentApp(context: Context) {
                     if (workspace == WorkspaceDestination.ABYSS) {
                         WorldMonitorScreen(Modifier.fillMaxSize())
                     } else {
+                    Surface(
+                        modifier = Modifier.align(Alignment.TopEnd).padding(12.dp),
+                        shape = RoundedCornerShape(50),
+                        color = Color(0xCC111C2B),
+                        shadowElevation = 8.dp
+                    ) {
+                        TextButton(onClick = { immersiveMap = !immersiveMap }) {
+                            Text(if (immersiveMap) "退出沉浸" else "沉浸地图", color = Color(0xFF00D9FF))
+                        }
+                    }
                     MapCanvas(
                         currentLocation = location,
                         routePoints = route?.polyline.orEmpty(),
