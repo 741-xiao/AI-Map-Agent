@@ -7,7 +7,7 @@ def get_llm_provider() -> LlmProvider:
         raise RuntimeError("Model providers are disabled by DISABLE_MODELS")
     name = settings.llm_provider.lower()
     protocol = settings.llm_protocol.lower()
-    if protocol == "responses":
+    if protocol in {"responses", "response"}:
         explicit_model = settings.llm_model if "llm_model" in settings.model_fields_set else None
         explicit_endpoint = settings.llm_responses_url if "llm_responses_url" in settings.model_fields_set else None
         return OpenAIResponsesProvider(name, explicit_model, settings.llm_api_key, explicit_endpoint)

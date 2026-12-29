@@ -43,12 +43,13 @@ async def test_responses_http_error_is_reported(monkeypatch):
     with pytest.raises(LlmProviderError):
         await provider.chat([ChatMessage(role="user", content="x")])
 
-async def test_responses_registry_does_not_treat_default_model_as_explicit():
+@pytest.mark.parametrize("protocol", ["responses", "response"])
+async def test_responses_registry_does_not_treat_default_model_as_explicit(protocol):
     from backend.core.config import settings
     from backend.providers.llm.registry import get_llm_provider
     old = (settings.llm_protocol, settings.llm_responses_url, settings.llm_api_key, settings.__pydantic_fields_set__.copy())
     try:
-        settings.llm_protocol = "responses"
+        settings.llm_protocol = protocol
         settings.llm_responses_url = "https://example.invalid/responses"
         settings.llm_api_key = "test-only"
         object.__setattr__(settings, "__pydantic_fields_set__", {"llm_protocol", "llm_responses_url", "llm_api_key"})
