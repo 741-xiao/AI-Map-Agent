@@ -2,11 +2,11 @@
 
 AI Map Agent 是一个前后端一体的地图旅行智能体，默认使用 OpenStreetMap 数据，支持可替换的地图引擎、LLM、长期记忆和 MapLibre 地图展示。
 
-地图数据默认使用 OpenStreetMap 适配层。Nominatim 负责地址搜索，Overpass 负责周边设施，OSRM 负责驾车路线，Valhalla 负责步行、骑行和公交路线。高德仍可通过 `MAP_PROVIDER=amap` 保留，`MAP_PROVIDER=auto` 会在 OSM 失败时回退高德。
+地图数据默认使用 OpenStreetMap 适配层。Nominatim 负责地址搜索，Overpass 负责周边设施，OSRM 负责驾车路线，Valhalla 负责步行、骑行和公交路线，OpenFreeMap 提供 MapLibre 样式。
 
 ## 结构
 
-- `backend/` FastAPI 编排层，包含规划器、工具执行器、AMap Web/MCP 适配器、LLM 适配器、结果评估和 SQLite 长期记忆。
+- `backend/` FastAPI 编排层，包含地图规划器、工具执行器、LLM 适配器、MCP 边界、集成目录和 SQLite 长期记忆。
 - `apps/web/` React + TypeScript + MapLibre GL JS，支持定位、路线绘制、主题、强调色、搜索半径和后端地址自定义。
 - `apps/android/` Kotlin + Jetpack Compose，使用 MapLibre Native 和 MapLibre Navigation Core，集成实时定位、路线进度与聊天工作区。
 - Android 聊天工作区提供 LibreChat 核心移动能力，支持自定义 OpenAI-compatible Endpoint、Responses API、长对话上下文和 Agent 预设。完整 LibreChat 的 Node、MongoDB、文件存储和代码沙箱保持为独立部署能力。
@@ -24,7 +24,7 @@ $env:PYTHONPATH = (Get-Location).Parent.Path
 .\.venv\Scripts\uvicorn.exe backend.api.main:app --reload --port 8000
 ```
 
-复制 `.env.example` 为 `.env`，需要真实高德查询时设置 `AMAP_WEB_KEY`。没有 key 时，健康检查、规则规划和测试仍可运行。
+复制 `.env.example` 为 `.env`，地图默认使用 OSM 服务。LLM 和自定义 Endpoint 由用户在 APK 设置或环境变量中填写。
 
 ### Web
 
@@ -44,9 +44,9 @@ cd apps/android
 .\gradlew.bat assembleDebug --no-daemon -PaiMapBuildDir=C:/AIMapAgentBuild
 ```
 
-没有 AMap Android Key 时，Android 会使用 MapLibre Native 渲染路线，并通过 MapLibre Navigation Core 接收实时位置进度和偏航检测。接入细节见 `docs/ANDROID_MAPLIBRE_NAVIGATION.md`。Release 构建产物默认是未签名 APK。
+Android 使用 MapLibre Native 渲染地图，并通过 MapLibre Navigation Core 接收实时位置进度和偏航检测。接入细节见 `docs/ANDROID_MAPLIBRE_NAVIGATION.md`。Release 构建产物默认是未签名 APK。
 
-模拟器后端地址默认是 `http://10.0.2.2:8000`。实体设备请在构建前设置 `AI_MAP_API_BASE_URL` 为局域网或 HTTPS 地址。
+APK 默认后端地址为 `https://ai-map-agent.onrender.com`。模拟器和实体设备都可以在设置中改成局域网或其他 HTTPS 地址。
 
 ## 测试和验证
 
@@ -65,4 +65,4 @@ cd apps/web; npm run build
 
 ## 上游源码
 
-执行 `scripts/fetch-upstream.ps1` 可刷新六个上游仓库的浅克隆。请先阅读各仓库许可证，再把需要的代码复制到产品模块。
+执行 `scripts/fetch-upstream.ps1` 和 `scripts/fetch-open-source-integrations.ps1` 可刷新上游仓库参考源码。MapLibre、导航和服务适配器进入产品构建，Organic Maps、CoMaps、OR-Tools 等大型工程保持独立参考。
