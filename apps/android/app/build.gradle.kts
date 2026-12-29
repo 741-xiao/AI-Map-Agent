@@ -16,7 +16,7 @@ val releaseKeyPassword = System.getenv("GEOAGENT_RELEASE_KEY_PASSWORD")
 val releaseKeyAlias = System.getenv("GEOAGENT_RELEASE_KEY_ALIAS") ?: "geoagent"
 val releaseSigningAvailable = File(releaseKeystorePath).exists() &&
     !releaseStorePassword.isNullOrBlank() && !releaseKeyPassword.isNullOrBlank()
-val apiBaseUrl = System.getenv("AI_MAP_API_BASE_URL") ?: "http://10.0.2.2:8000"
+val apiBaseUrl = System.getenv("AI_MAP_API_BASE_URL") ?: "https://ai-map-agent.onrender.com"
 android {
     namespace = "com.geoagent.ai"
     compileSdk = 35

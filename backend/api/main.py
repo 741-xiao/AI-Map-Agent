@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from backend.core.config import settings
-from backend.core.models import AgentRequest, AgentResult, Coordinates, RouteRequest, RouteSummary, RuntimeConfigRequest
+from backend.core.models import AgentRequest, AgentResult, ChatRequest, ChatResult, Coordinates, RouteRequest, RouteSummary, RuntimeConfigRequest
 from backend.providers.amap.client import AmapError
 from backend.providers.map_provider import MapProvider
 from backend.providers.osm.client import OsmError
@@ -15,6 +15,7 @@ from backend.agents.executor.executor import execute_plan
 from backend.agents.evaluator.evaluator import rank_places, validate_places
 from backend.agents.reporter.reporter import build_report, enrich_report_with_llm
 from backend.providers.llm.registry import get_llm_provider
+from backend.providers.llm.base import ChatMessage
 from backend.core.route_parser import summarize_route
 from backend.memory.store import SQLiteMemoryStore
 from backend.core.http_pool import HttpClientPool
@@ -64,6 +65,29 @@ async def update_config(request: RuntimeConfigRequest) -> dict:
         if value is not None and value.strip():
             setattr(settings, field, value.strip())
     return await config()
+
+@app.post("/api/v1/chat", response_model=ChatResult)
+async def chat(request: ChatRequest) -> ChatResult:
+    """Answer general conversation without requiring location or map providers."""
+    if request.user_id:
+        memory_store().add(request.user_id, request.query)
+    fallback = "我是 smooth map agent，可以回答一般问题，也可以帮你搜索地点、规划路线和开始导航。"
+    if settings.disable_models:
+        return ChatResult(message=fallback, provider="rule")
+    try:
+        provider = get_llm_provider()
+        health = await provider.health()
+        if not health.get("configured"):
+            return ChatResult(message=fallback, provider="rule")
+        response = await provider.chat([
+            ChatMessage(role="system", content="你是 smooth map agent。用简洁、自然的中文回答用户的日常问题。涉及地点、路线或导航时，提醒用户可以使用地图功能。不要编造实时地点数据。"),
+            ChatMessage(role="user", content=request.query),
+        ])
+        message = response.text.strip() or fallback
+        return ChatResult(message=message, provider=response.provider if response.text.strip() else "rule")
+    except Exception:
+        return ChatResult(message=fallback, provider="rule")
+
 
 @app.post("/api/v1/agent/execute", response_model=AgentResult)
 async def execute_agent(request: AgentRequest) -> AgentResult:

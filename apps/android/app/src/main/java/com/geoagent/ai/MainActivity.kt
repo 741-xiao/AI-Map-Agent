@@ -97,6 +97,24 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
+private const val DEFAULT_API_BASE_URL = "https://ai-map-agent.onrender.com"
+private const val OPEN_MAP_STYLE_JSON = """
+{
+  "version": 8,
+  "sources": {
+    "osm": {
+      "type": "raster",
+      "tiles": ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
+      "tileSize": 256,
+      "attribution": "© OpenStreetMap contributors"
+    }
+  },
+  "layers": [{"id": "osm", "type": "raster", "source": "osm"}]
+}
+"""
+private val MAP_QUERY_PATTERN = Regex("附近|餐厅|饭店|美食|路线|导航|地图|位置|公里|地点|搜索|restaurant|route|navigate|directions", RegexOption.IGNORE_CASE)
+private fun looksLikeMapQuery(query: String): Boolean = MAP_QUERY_PATTERN.containsMatchIn(query)
+
 private data class MapMarker(
     val id: String,
     val name: String,
@@ -346,26 +364,37 @@ private fun AIMapAgentApp(context: Context) {
                             leadingIcon = { Icon(Icons.Default.Search, null) },
                             trailingIcon = {
                                 IconButton(enabled = !isLoading && query.isNotBlank(), onClick = {
-                                    val current = location
-                                    if (current == null) {
-                                        messages.add("AI：当前位置无效或已过期，请先重新定位。")
-                                        startLocation()
-                                        return@IconButton
-                                    }
-                                    messages.add("你：$query")
+                                    val submittedQuery = query.trim()
+                                    messages.add("你：$submittedQuery")
                                     selectedMarker = null
                                     route = null
                                     detailText = null
                                     isLoading = true
-                                    scope.launch {
-                                        val response = AgentApiClient.execute(query, current.latitude, current.longitude, coordinateSystem, current.time, apiBaseUrl)
-                                        isLoading = false
-                                        response.message?.let { messages.add("AI：$it") }
-                                        markers.clear()
-                                        markers.addAll(response.markers)
-                                        selectedMarker = response.markers.firstOrNull()
-                                        route = response.route
-                                        detailText = null
+                                    if (!looksLikeMapQuery(submittedQuery)) {
+                                        scope.launch {
+                                            val answer = AgentApiClient.chat(submittedQuery, apiBaseUrl)
+                                                ?: "暂时无法连接聊天服务，请检查设置里的后端地址。"
+                                            isLoading = false
+                                            messages.add("AI：$answer")
+                                        }
+                                    } else {
+                                        val current = location
+                                        if (current == null) {
+                                            isLoading = false
+                                            messages.add("AI：请先授权位置并重新定位，我才能搜索附近地点。")
+                                            startLocation()
+                                            return@IconButton
+                                        }
+                                        scope.launch {
+                                            val response = AgentApiClient.execute(submittedQuery, current.latitude, current.longitude, coordinateSystem, current.time, apiBaseUrl)
+                                            isLoading = false
+                                            response.message?.let { messages.add("AI：$it") }
+                                            markers.clear()
+                                            markers.addAll(response.markers)
+                                            selectedMarker = response.markers.firstOrNull()
+                                            route = response.route
+                                            detailText = null
+                                        }
                                     }
                                 }) {
                                     if (isLoading) CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp) else Icon(Icons.AutoMirrored.Filled.Send, "发送")
@@ -450,7 +479,7 @@ private fun MapLibreMapCanvas(currentLocation: Location?, routePoints: List<Rout
             onCreate(null)
             getMapAsync { map ->
                 map.addOnMapClickListener { point -> onMapTap(point.longitude, point.latitude); true }
-                map.setStyle(Style.Builder().fromUri("https://demotiles.maplibre.org/style.json")) { style ->
+                map.setStyle(Style.Builder().fromJson(OPEN_MAP_STYLE_JSON)) { style ->
                     updateMapLibreRoute(map, style, routePoints, currentLocation)
                 }
             }
@@ -509,7 +538,16 @@ private fun routeGeoJson(routePoints: List<RoutePoint>): String {
         .toString()
 }
 
-private fun loadBackendUrl(context: Context): String = context.getSharedPreferences("ai_map_agent", Context.MODE_PRIVATE).getString("api_base_url", BuildConfig.API_BASE_URL) ?: BuildConfig.API_BASE_URL
+private fun loadBackendUrl(context: Context): String {
+    val preferences = context.getSharedPreferences("ai_map_agent", Context.MODE_PRIVATE)
+    val saved = preferences.getString("api_base_url", null)?.trim()?.trimEnd('/')
+    val compiled = BuildConfig.API_BASE_URL.trim().trimEnd('/')
+    val legacyUrls = setOf("http://10.0.2.2:8000", "http://localhost:8000", "http://127.0.0.1:8000")
+    return when {
+        saved.isNullOrBlank() || saved in legacyUrls -> if (compiled in legacyUrls || compiled.isBlank()) DEFAULT_API_BASE_URL else compiled
+        else -> saved
+    }
+}
 
 
 private fun loadSetting(context: Context, name: String, fallback: String = ""): String = context.getSharedPreferences("ai_map_agent", Context.MODE_PRIVATE).getString(name, fallback).orEmpty()
@@ -572,6 +610,22 @@ private object AgentApiClient {
             connection.outputStream.use { it.write(body.toByteArray()) }
             connection.responseCode in 200..299
         }.getOrDefault(false)
+    }
+
+    suspend fun chat(query: String, baseUrl: String): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            val connection = (URL(baseUrl.trimEnd('/') + "/api/v1/chat").openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 8_000
+                readTimeout = 45_000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+            }
+            connection.outputStream.use { it.write(JSONObject().put("query", query).toString().toByteArray()) }
+            val code = connection.responseCode
+            val responseText = (if (code in 200..299) connection.inputStream else connection.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
+            if (code !in 200..299) null else JSONObject(responseText).optString("message").ifBlank { null }
+        }.getOrNull()
     }
 
     suspend fun execute(query: String, latitude: Double, longitude: Double, coordinateSystem: String, locationTimestamp: Long, baseUrl: String): AgentResponse = withContext(Dispatchers.IO) {

@@ -11,7 +11,7 @@ def build_report(places: list[dict], warnings: list[str], trace: list[str], rout
         summary = error
         ready = False
     elif not cards:
-        summary = "高德没有返回符合条件的地点。"
+        summary = "没有找到符合条件的地点。"
     else:
         top = cards[0]
         rating = f"评分 {top.rating:.1f}" if top.rating_known and top.rating is not None else "评分未知"

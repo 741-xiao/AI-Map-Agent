@@ -71,3 +71,17 @@ async def test_models_disabled_health_never_creates_provider(monkeypatch):
         assert response.json()["llm"]["disabled"] is True
     finally:
         settings.disable_models = old
+
+
+@pytest.mark.asyncio
+async def test_chat_endpoint_works_without_location(monkeypatch):
+    from backend.core.config import settings
+    monkeypatch.setattr(settings, "disable_models", True)
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.post("/api/v1/chat", json={"query": "你是谁？"})
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["ready"] is True
+    assert payload["provider"] == "rule"
+    assert "smooth map agent" in payload["message"]

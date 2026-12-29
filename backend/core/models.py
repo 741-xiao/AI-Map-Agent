@@ -25,6 +25,17 @@ class RouteRequest(BaseModel):
     coordinate_system: Literal["gcj02", "wgs84"] = "gcj02"
     location_timestamp_ms: int | None = Field(default=None, ge=0)
 
+class ChatRequest(BaseModel):
+    query: str = Field(min_length=1, max_length=4000)
+    user_id: str | None = Field(default=None, min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_.:-]+$")
+
+
+class ChatResult(BaseModel):
+    ready: bool = True
+    message: str
+    provider: str = "rule"
+
+
 class RuntimeConfigRequest(BaseModel):
     """Per-user provider settings sent by the trusted Android client."""
     amap_web_key: str | None = None
