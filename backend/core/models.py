@@ -35,6 +35,7 @@ class RuntimeConfigRequest(BaseModel):
     llm_api_key: str | None = None
     llm_base_url: str | None = Field(default=None, max_length=500)
     llm_responses_url: str | None = Field(default=None, max_length=500)
+    map_provider: str | None = Field(default=None, pattern=r"^(osm|amap|auto)$")
 
 class PlaceCard(BaseModel):
     id: str

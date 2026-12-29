@@ -25,6 +25,14 @@ class Settings(BaseSettings):
     qwen_api_key: str | None = None
     ollama_base_url: str = "http://localhost:11434"
     memory_db_path: str = "data/memory.db"
+    map_provider: str = "osm"
+    osm_user_agent: str = "AI-Map-Agent/0.2 (https://github.com/741-xiao/AI-Map-Agent)"
+    osm_nominatim_url: str = "https://nominatim.openstreetmap.org"
+    osm_overpass_url: str = "https://overpass-api.de/api/interpreter"
+    osm_osrm_url: str = "https://router.project-osrm.org"
+    osm_valhalla_url: str = "https://valhalla1.openstreetmap.de"
+    osm_graphhopper_url: str | None = None
+    osm_timeout_seconds: float = 20.0
 
     @property
     def cors_origin_list(self) -> list[str]:

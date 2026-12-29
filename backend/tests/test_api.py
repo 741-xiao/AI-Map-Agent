@@ -8,6 +8,7 @@ async def test_health_and_execute_without_secret(monkeypatch):
     monkeypatch.setattr(settings, "amap_web_key", None)
     monkeypatch.setattr(settings, "amap_mcp_key", None)
     monkeypatch.setattr(settings, "disable_models", True)
+    monkeypatch.setattr(settings, "map_provider", "amap")
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         health = await client.get("/health")

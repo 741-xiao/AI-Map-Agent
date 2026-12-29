@@ -6,7 +6,9 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from backend.core.config import settings
 from backend.core.models import AgentRequest, AgentResult, Coordinates, RouteRequest, RouteSummary, RuntimeConfigRequest
-from backend.providers.amap.client import AmapClient, AmapError
+from backend.providers.amap.client import AmapError
+from backend.providers.map_provider import MapProvider
+from backend.providers.osm.client import OsmError
 from backend.mcp.client import AmapMcpClient, McpError
 from backend.agents.planner.planner import create_plan_with_llm
 from backend.agents.executor.executor import execute_plan
@@ -26,7 +28,7 @@ async def lifespan(_: FastAPI):
 app = FastAPI(title=settings.app_name, version="0.1.0", description="AI Map Agent API", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origin_list or ["*"], allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
 
-def amap_client() -> AmapClient: return AmapClient()
+def amap_client() -> MapProvider: return MapProvider()
 
 route_summary = summarize_route
 
@@ -37,13 +39,14 @@ def memory_store() -> SQLiteMemoryStore:
 @app.get("/health")
 async def health() -> dict:
     llm_status = {"provider": "disabled", "configured": False, "disabled": True} if settings.disable_models else await get_llm_provider().health()
-    return {"status": "ok", "service": settings.app_name, "amap_web_configured": bool(settings.amap_web_key), "amap_mcp_configured": bool(settings.amap_mcp_key or settings.amap_web_key), "llm": llm_status}
+    return {"status": "ok", "service": settings.app_name, "map_provider": settings.map_provider, "osm_configured": True, "amap_web_configured": bool(settings.amap_web_key), "amap_mcp_configured": bool(settings.amap_mcp_key or settings.amap_web_key), "llm": llm_status}
 
 @app.get("/api/v1/config")
 async def config() -> dict:
     return {
         "amap_web_configured": bool(settings.amap_web_key),
         "amap_mcp_configured": bool(settings.amap_mcp_key or settings.amap_web_key),
+        "map_provider": settings.map_provider,
         "llm_provider": settings.llm_provider,
         "llm_protocol": settings.llm_protocol,
         "llm_model": settings.llm_model,
@@ -56,7 +59,7 @@ async def update_config(request: RuntimeConfigRequest) -> dict:
     for field in ("amap_web_key", "amap_mcp_key", "llm_api_key", "llm_base_url", "llm_responses_url"):
         value = getattr(request, field)
         setattr(settings, field, value.strip() if isinstance(value, str) and value.strip() else None)
-    for field in ("llm_provider", "llm_protocol", "llm_model"):
+    for field in ("llm_provider", "llm_protocol", "llm_model", "map_provider"):
         value = getattr(request, field)
         if value is not None and value.strip():
             setattr(settings, field, value.strip())
@@ -76,9 +79,10 @@ async def execute_agent(request: AgentRequest) -> AgentResult:
             converted = await client.coordinate_convert(f"{query_longitude:.6f},{query_latitude:.6f}", "gps")
             converted_location = str(converted.get("locations") or "").split(";", 1)[0]
             query_longitude, query_latitude = map(float, converted_location.split(",", 1))
-        except (AmapError, ValueError) as exc:
+        except (AmapError, OsmError, ValueError) as exc:
             return build_report([], [], ["coordinate: WGS-84 -> GCJ-02 conversion failed"], ready=False, error=f"无法将 WGS-84 坐标转换为高德坐标: {exc}")
-    execution = await execute_plan(plan, query_latitude, query_longitude, client, AmapMcpClient())
+    mcp_client = AmapMcpClient() if settings.map_provider in {"amap", "auto"} else None
+    execution = await execute_plan(plan, query_latitude, query_longitude, client, mcp_client)
     execution.trace.insert(0, planner_trace)
     if execution.error:
         return build_report([], [], execution.trace, ready=False, error=execution.error)
@@ -95,7 +99,7 @@ async def execute_agent(request: AgentRequest) -> AgentResult:
             else: payload = await amap_client().driving_route(origin, destination)
             route = route_summary(plan.route_mode, payload)
             execution.trace.append(f"amap: {plan.route_mode} route received")
-        except AmapError as exc:
+        except (AmapError, OsmError) as exc:
             warnings.append(f"路线查询失败，未虚构预计时间: {exc}")
     report = build_report(places, warnings, execution.trace, route=route)
     return await enrich_report_with_llm(report, request.query)
@@ -119,7 +123,7 @@ async def route(request: RouteRequest) -> RouteSummary:
             dest_lon, dest_lat = map(float, locations[1].split(",", 1))
             origin_point = Coordinates(longitude=origin_lon, latitude=origin_lat)
             destination_point = Coordinates(longitude=dest_lon, latitude=dest_lat)
-        except (AmapError, ValueError) as exc:
+        except (AmapError, OsmError, ValueError) as exc:
             raise HTTPException(status_code=503, detail=f"无法将 WGS-84 路线坐标转换为高德坐标: {exc}") from exc
     origin = f"{origin_point.longitude:.6f},{origin_point.latitude:.6f}"; destination = f"{destination_point.longitude:.6f},{destination_point.latitude:.6f}"
     try:
@@ -127,43 +131,43 @@ async def route(request: RouteRequest) -> RouteSummary:
         elif request.mode == "bicycling": payload = await client.bicycling_route(origin, destination)
         elif request.mode == "transit": payload = await client.transit_route(origin, destination, request.city or "", request.cityd)
         else: payload = await client.driving_route(origin, destination)
-    except AmapError as exc: raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except (AmapError, OsmError) as exc: raise HTTPException(status_code=503, detail=str(exc)) from exc
     return route_summary(request.mode, payload)
 
 @app.get("/api/v1/amap/geocode")
 async def geocode(address: str, city: str | None = None):
     try: return await amap_client().geocode(address, city)
-    except AmapError as exc: raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except (AmapError, OsmError) as exc: raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 @app.get("/api/v1/amap/regeocode")
 async def regeocode(longitude: float, latitude: float):
     try: return await amap_client().reverse_geocode(f"{longitude:.6f},{latitude:.6f}")
-    except AmapError as exc: raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except (AmapError, OsmError) as exc: raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 @app.get("/api/v1/amap/places/around")
 async def places_around(longitude: float, latitude: float, keywords: str = "饭店", radius: int = 3000):
     try: return await amap_client().search_around(f"{longitude:.6f},{latitude:.6f}", keywords, radius)
-    except AmapError as exc: raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except (AmapError, OsmError) as exc: raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 @app.get("/api/v1/amap/places/detail")
 async def place_detail(id: str):
     try: return await amap_client().place_detail(id)
-    except AmapError as exc: raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except (AmapError, OsmError) as exc: raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 @app.get("/api/v1/amap/weather")
 async def weather(city: str, extensions: str = "base"):
     try: return await amap_client().weather(city, extensions)
-    except AmapError as exc: raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except (AmapError, OsmError) as exc: raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 @app.get("/api/v1/amap/traffic")
 async def traffic(rectangle: str):
     try: return await amap_client().traffic(rectangle)
-    except AmapError as exc: raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except (AmapError, OsmError) as exc: raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 @app.get("/api/v1/amap/coordinate/convert")
 async def coordinate_convert(locations: str, coordsys: str):
     try: return await amap_client().coordinate_convert(locations, coordsys)
-    except AmapError as exc: raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except (AmapError, OsmError) as exc: raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 @app.get("/api/v1/mcp/status")
 async def mcp_status():

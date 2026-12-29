@@ -10,6 +10,11 @@ The repositories are downloaded locally under `references/upstream/` for review.
 | map-mcp | [dkedar7/map-mcp](https://github.com/dkedar7/map-mcp) | `c6c24f7218e841ac5bc8f5d53d5bd6abd8b4c0c9` | Live MapLibre map command reference |
 | MapLibre Navigation | [maplibre/maplibre-navigation-android](https://github.com/maplibre/maplibre-navigation-android) | `c6cd3c4edef63b6f1ad58c933747069be499ec8c` | MIT navigation SDK reference and optional dependency |
 | AMap Agent Skills | [AMap-Web/amap-map-agent-skills](https://github.com/AMap-Web/amap-map-agent-skills) | `cd14d34ff00340db8958623555b6da2ff070fdb2` | MIT map-specific agent skill reference |
+| OSRM | [Project-OSRM/osrm-backend](https://github.com/Project-OSRM/osrm-backend) | refreshed with `scripts/fetch-upstream.ps1` | BSD routing engine for OSM road data |
+| Valhalla | [valhalla/valhalla](https://github.com/valhalla/valhalla) | refreshed with `scripts/fetch-upstream.ps1` | MIT multi-modal OSM routing engine |
+| Nominatim | [osm-search/Nominatim](https://github.com/osm-search/Nominatim) | refreshed with `scripts/fetch-upstream.ps1` | OSM geocoding and reverse geocoding |
+| Overpass API | [drolbr/Overpass-API](https://github.com/drolbr/Overpass-API) | refreshed with `scripts/fetch-upstream.ps1` | OSM feature and amenity queries |
+| GraphHopper | [graphhopper/graphhopper](https://github.com/graphhopper/graphhopper) | refreshed with `scripts/fetch-upstream.ps1` | Apache-2.0 OSM routing engine reference |
 
 Refresh the local clones with `scripts/fetch-upstream.ps1`. Review license and source changes before copying code into a product module.
 

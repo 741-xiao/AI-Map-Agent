@@ -10,6 +10,11 @@ $sources = [ordered]@{
     map_mcp = 'https://github.com/dkedar7/map-mcp.git'
     maplibre_navigation_android = 'https://github.com/maplibre/maplibre-navigation-android.git'
     amap_agent_skills = 'https://github.com/AMap-Web/amap-map-agent-skills.git'
+    osrm_backend = 'https://github.com/Project-OSRM/osrm-backend.git'
+    valhalla = 'https://github.com/valhalla/valhalla.git'
+    nominatim = 'https://github.com/osm-search/Nominatim.git'
+    overpass_api = 'https://github.com/drolbr/Overpass-API.git'
+    graphhopper = 'https://github.com/graphhopper/graphhopper.git'
 }
 
 foreach ($entry in $sources.GetEnumerator()) {

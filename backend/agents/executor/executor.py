@@ -4,6 +4,7 @@ from typing import Any
 from backend.agents.planner.planner import Plan
 from backend.mcp.client import AmapMcpClient, McpError
 from backend.providers.amap.client import AmapClient, AmapError, normalize_poi
+from backend.providers.osm.client import OsmError
 
 class ExecutionError(RuntimeError): pass
 
@@ -67,7 +68,7 @@ async def execute_plan(plan: Plan, latitude: float | None, longitude: float | No
     location = f"{longitude:.6f},{latitude:.6f}"
     try:
         payload = await amap.search_around(location, keywords=plan.keyword, radius=plan.radius_meters)
-    except AmapError as exc:
+    except (AmapError, OsmError) as exc:
         return ExecutionResult([], trace + ["amap: search_around failed"], str(exc))
     pois = [normalize_poi(item) for item in payload.get("pois", [])]
     trace.append(f"amap: received {len(pois)} POIs")

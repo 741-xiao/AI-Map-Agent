@@ -1,6 +1,8 @@
 # AI Map Agent
 
-AI Map Agent 是一个前后端一体的地图旅行智能体，默认使用高德地图数据，支持 MCP 工具调用、可替换的 LLM、长期记忆和 MapLibre 地图展示。
+AI Map Agent 是一个前后端一体的地图旅行智能体，默认使用 OpenStreetMap 数据，支持可替换的地图引擎、LLM、长期记忆和 MapLibre 地图展示。
+
+地图数据默认使用 OpenStreetMap 适配层。Nominatim 负责地址搜索，Overpass 负责周边设施，OSRM 负责驾车路线，Valhalla 负责步行、骑行和公交路线。高德仍可通过 `MAP_PROVIDER=amap` 保留，`MAP_PROVIDER=auto` 会在 OSM 失败时回退高德。
 
 ## 结构
 
