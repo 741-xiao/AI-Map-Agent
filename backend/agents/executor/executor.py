@@ -71,5 +71,5 @@ async def execute_plan(plan: Plan, latitude: float | None, longitude: float | No
     except (AmapError, OsmError) as exc:
         return ExecutionResult([], trace + ["amap: search_around failed"], str(exc))
     pois = [normalize_poi(item) for item in payload.get("pois", [])]
-    trace.append(f"amap: received {len(pois)} POIs")
+    trace.append(f"map: received {len(pois)} POIs")
     return ExecutionResult(pois, trace)

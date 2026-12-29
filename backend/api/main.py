@@ -98,7 +98,7 @@ async def execute_agent(request: AgentRequest) -> AgentResult:
             elif plan.route_mode == "transit": payload = await amap_client().transit_route(origin, destination, request.city or "")
             else: payload = await amap_client().driving_route(origin, destination)
             route = route_summary(plan.route_mode, payload)
-            execution.trace.append(f"amap: {plan.route_mode} route received")
+            execution.trace.append(f"map: {plan.route_mode} route received")
         except (AmapError, OsmError) as exc:
             warnings.append(f"路线查询失败，未虚构预计时间: {exc}")
     report = build_report(places, warnings, execution.trace, route=route)
