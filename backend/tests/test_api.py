@@ -104,3 +104,14 @@ async def test_librechat_presets_and_stream_contract(monkeypatch):
     assert {item["id"] for item in presets.json()["items"]} >= {"general", "map_navigator", "code_assistant"}
     assert stream.status_code == 200
     assert "[DONE]" in stream.text
+
+
+@pytest.mark.asyncio
+async def test_integration_catalog_exposes_runtime_boundaries():
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.get("/api/v1/integrations")
+    assert response.status_code == 200
+    items = response.json()["items"]
+    assert any(item["id"] == "maplibre-native" and item["status"] == "active" for item in items)
+    assert any(item["id"] == "organicmaps" and item["runtime"] == "separate-app" for item in items)

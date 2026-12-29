@@ -96,6 +96,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import com.geoagent.ai.ui.components.WorkspaceTabBar
+import com.geoagent.ai.ui.navigation.WorkspaceDestination
 
 private const val DEFAULT_API_BASE_URL = "https://ai-map-agent.onrender.com"
 private const val OPEN_MAP_STYLE_URL = "https://tiles.openfreemap.org/styles/bright"
@@ -146,6 +148,7 @@ private fun AIMapAgentApp(context: Context) {
     var conversationId by remember { mutableStateOf<String?>(null) }
     var settingsSaving by remember { mutableStateOf(false) }
     var showBackendDialog by remember { mutableStateOf(false) }
+    var workspace by remember { mutableStateOf(WorkspaceDestination.NAVIGATE) }
     var focusRequest by remember { mutableStateOf(0) }
     var locationStatus by remember { mutableStateOf("等待定位授权") }
     var query by remember { mutableStateOf("帮我找附近三公里以内的饭店，推荐几家合适的，并帮我规划路线") }
@@ -287,7 +290,7 @@ private fun AIMapAgentApp(context: Context) {
                     title = {
                         Column(verticalArrangement = Arrangement.spacedBy((-2).dp)) {
                             Text("smooth map agent", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
-                            Text("LibreChat workspace · MapLibre ready", style = MaterialTheme.typography.labelSmall, color = Color(0xFF64748B))
+                            Text(workspace.description, style = MaterialTheme.typography.labelSmall, color = Color(0xFF64748B))
                         }
                     },
                     actions = {
@@ -296,6 +299,17 @@ private fun AIMapAgentApp(context: Context) {
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
+                )
+                WorkspaceTabBar(
+                    selected = workspace,
+                    onSelected = { destination ->
+                        if (destination == WorkspaceDestination.SETTINGS) {
+                            backendDraft = apiBaseUrl
+                            showBackendDialog = true
+                        } else {
+                            workspace = destination
+                        }
+                    }
                 )
                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                     MapCanvas(

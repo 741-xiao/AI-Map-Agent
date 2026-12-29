@@ -15,6 +15,16 @@ The repositories are downloaded locally under `references/upstream/` for review.
 | Nominatim | [osm-search/Nominatim](https://github.com/osm-search/Nominatim) | refreshed with `scripts/fetch-upstream.ps1` | OSM geocoding and reverse geocoding |
 | Overpass API | [drolbr/Overpass-API](https://github.com/drolbr/Overpass-API) | refreshed with `scripts/fetch-upstream.ps1` | OSM feature and amenity queries |
 | GraphHopper | [graphhopper/graphhopper](https://github.com/graphhopper/graphhopper) | refreshed with `scripts/fetch-upstream.ps1` | Apache-2.0 OSM routing engine reference |
+| MapLibre Native | [maplibre/maplibre-native](https://github.com/maplibre/maplibre-native) | shallow clone under `references/upstream/maplibre_native` | Android map renderer already consumed through Maven |
+| MapLibre Compose | [maplibre/maplibre-compose](https://github.com/maplibre/maplibre-compose) | shallow clone under `references/upstream/maplibre_compose` | Compose patterns reviewed, native MapView remains the stable APK path |
+| Organic Maps | [organicmaps/organicmaps](https://github.com/organicmaps/organicmaps) | shallow reference clone | Separate offline-map application, not bundled into this APK |
+| CoMaps | [comaps/comaps](https://github.com/comaps/comaps) | shallow reference clone | Separate offline-map application, not bundled into this APK |
+| OpenFreeMap | [hyperknot/openfreemap](https://github.com/hyperknot/openfreemap) | shallow reference clone | Bright vector style is used by Android and Web MapLibre |
+| Pelias | [pelias/api](https://github.com/pelias/api) | shallow reference clone | Geocoding service reference for a future self-hosted deployment |
+| OR-Tools | [google/or-tools](https://github.com/google/or-tools) | shallow reference clone | Optimization reference, kept out of the APK binary |
+| OpenAI Agents | [openai/openai-agents-python](https://github.com/openai/openai-agents-python) | shallow reference clone | Agent preset and tool boundary reference for the FastAPI adapter |
+| MCP Python SDK | [modelcontextprotocol/python-sdk](https://github.com/modelcontextprotocol/python-sdk) | shallow reference clone | MCP boundary reference, existing map MCP stays optional |
+| Jetchat | [android/compose-samples/tree/main/Jetchat](https://github.com/android/compose-samples/tree/main/Jetchat) | shallow reference clone | Compose conversation and navigation patterns |
 
 Refresh the local clones with `scripts/fetch-upstream.ps1`. Review license and source changes before copying code into a product module.
 

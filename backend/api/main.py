@@ -23,6 +23,7 @@ from backend.providers.llm.providers import OpenAICompatibleProvider, OpenAIResp
 from backend.core.route_parser import summarize_route
 from backend.memory.store import SQLiteMemoryStore
 from backend.core.http_pool import HttpClientPool
+from backend.integrations.catalog import INTEGRATION_CATALOG
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
@@ -45,6 +46,11 @@ def memory_store() -> SQLiteMemoryStore:
 async def health() -> dict:
     llm_status = {"provider": "disabled", "configured": False, "disabled": True} if settings.disable_models else await get_llm_provider().health()
     return {"status": "ok", "service": settings.app_name, "map_provider": settings.map_provider, "osm_configured": True, "amap_web_configured": bool(settings.amap_web_key), "amap_mcp_configured": bool(settings.amap_mcp_key or settings.amap_web_key), "llm": llm_status}
+
+
+@app.get("/api/v1/integrations")
+async def integrations() -> dict:
+    return {"items": INTEGRATION_CATALOG}
 
 @app.get("/api/v1/config")
 async def config() -> dict:
