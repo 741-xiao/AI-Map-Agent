@@ -8,7 +8,8 @@ AI Map Agent 是一个前后端一体的地图旅行智能体，默认使用 Ope
 
 - `backend/` FastAPI 编排层，包含规划器、工具执行器、AMap Web/MCP 适配器、LLM 适配器、结果评估和 SQLite 长期记忆。
 - `apps/web/` React + TypeScript + MapLibre GL JS，支持定位、路线绘制、主题、强调色、搜索半径和后端地址自定义。
-- `apps/android/` Kotlin + Jetpack Compose，保留高德 Android 导航并加入 MapLibre Navigation Core 作为可替换导航引擎。
+- `apps/android/` Kotlin + Jetpack Compose，使用 MapLibre Native 和 MapLibre Navigation Core，集成实时定位、路线进度与聊天工作区。
+- Android 聊天工作区提供 LibreChat 核心移动能力，支持自定义 OpenAI-compatible Endpoint、Responses API、长对话上下文和 Agent 预设。完整 LibreChat 的 Node、MongoDB、文件存储和代码沙箱保持为独立部署能力。
 - `specs/architecture_design.md` 前后端架构、接口不变量和安全检查。
 - `references/UPSTREAM_SOURCES.md` 上游仓库、提交版本和采用决策。下载的源码位于 `references/upstream/`，不进入产品构建。
 

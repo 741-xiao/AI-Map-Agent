@@ -115,6 +115,8 @@ private data class MapMarker(
 internal data class RoutePoint(val longitude: Double, val latitude: Double)
 private data class RouteData(val mode: String, val distanceMeters: Int?, val durationSeconds: Int?, val polyline: List<RoutePoint>)
 private data class AgentResponse(val message: String?, val markers: List<MapMarker>, val route: RouteData?)
+private data class ChatTurn(val role: String, val content: String)
+private data class ChatReply(val message: String, val conversationId: String?, val provider: String?, val model: String?)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -139,6 +141,9 @@ private fun AIMapAgentApp(context: Context) {
     var llmApiKey by remember { mutableStateOf(loadSetting(context, "llm_api_key")) }
     var llmBaseUrl by remember { mutableStateOf(loadSetting(context, "llm_base_url")) }
     var llmResponsesUrl by remember { mutableStateOf(loadSetting(context, "llm_responses_url")) }
+    var agentPreset by remember { mutableStateOf(loadSetting(context, "agent_preset", "general")) }
+    var systemPrompt by remember { mutableStateOf(loadSetting(context, "system_prompt")) }
+    var conversationId by remember { mutableStateOf<String?>(null) }
     var settingsSaving by remember { mutableStateOf(false) }
     var showBackendDialog by remember { mutableStateOf(false) }
     var focusRequest by remember { mutableStateOf(0) }
@@ -150,7 +155,8 @@ private fun AIMapAgentApp(context: Context) {
     var route by remember { mutableStateOf<RouteData?>(null) }
     var routeLoading by remember { mutableStateOf(false) }
     var detailText by remember { mutableStateOf<String?>(null) }
-    val messages = remember { mutableStateListOf("AI：请授权位置后，我会搜索附近地点并规划路线。") }
+    val messages = remember { mutableStateListOf("AI：LibreChat 工作区已就绪。你可以配置任意 OpenAI-compatible Endpoint，或直接开始聊天。") }
+    val chatHistory = remember { mutableStateListOf<ChatTurn>() }
     DisposableEffect(mapLibreNavigation) {
         onDispose { mapLibreNavigation.destroy() }
     }
@@ -232,6 +238,11 @@ private fun AIMapAgentApp(context: Context) {
                 OutlinedTextField(value = llmApiKey, onValueChange = { llmApiKey = it }, singleLine = true, label = { Text("API Key") }, visualTransformation = PasswordVisualTransformation())
                 OutlinedTextField(value = llmBaseUrl, onValueChange = { llmBaseUrl = it }, singleLine = true, label = { Text("Base URL") })
                 OutlinedTextField(value = llmResponsesUrl, onValueChange = { llmResponsesUrl = it }, singleLine = true, label = { Text("Responses URL") })
+                 Spacer(Modifier.height(8.dp))
+                 Text("LibreChat agent", style = MaterialTheme.typography.titleSmall)
+                 Text("支持自定义 Endpoint、长对话上下文和 Agent 预设。", style = MaterialTheme.typography.bodySmall, color = Color(0xFF64748B))
+                 OutlinedTextField(value = agentPreset, onValueChange = { agentPreset = it }, singleLine = true, label = { Text("Agent preset") })
+                 OutlinedTextField(value = systemPrompt, onValueChange = { systemPrompt = it }, minLines = 3, label = { Text("System prompt") })
             } },
             confirmButton = { TextButton(enabled = !settingsSaving, onClick = {
                 val normalizedApiUrl = backendDraft.trim().trimEnd('/')
@@ -250,6 +261,8 @@ private fun AIMapAgentApp(context: Context) {
                     .putString("llm_api_key", llmApiKey)
                     .putString("llm_base_url", llmBaseUrl)
                     .putString("llm_responses_url", llmResponsesUrl)
+                    .putString("agent_preset", agentPreset)
+                    .putString("system_prompt", systemPrompt)
                     .apply()
                 settingsSaving = true
                 scope.launch {
@@ -269,7 +282,7 @@ private fun AIMapAgentApp(context: Context) {
                     title = {
                         Column(verticalArrangement = Arrangement.spacedBy((-2).dp)) {
                             Text("smooth map agent", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
-                            Text("AI navigation · MapLibre ready", style = MaterialTheme.typography.labelSmall, color = Color(0xFF64748B))
+                            Text("LibreChat workspace · MapLibre ready", style = MaterialTheme.typography.labelSmall, color = Color(0xFF64748B))
                         }
                     },
                     actions = {
@@ -342,6 +355,8 @@ private fun AIMapAgentApp(context: Context) {
                 }
                 Card(modifier = Modifier.fillMaxWidth().padding(12.dp).navigationBarsPadding(), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
                     Column(modifier = Modifier.padding(12.dp)) {
+                        Text("LibreChat agent · $agentPreset", style = MaterialTheme.typography.labelSmall, color = Color(0xFF64748B))
+                        Spacer(Modifier.height(4.dp))
                         OutlinedTextField(
                             value = query,
                             onValueChange = { query = it },
@@ -353,16 +368,19 @@ private fun AIMapAgentApp(context: Context) {
                                 IconButton(enabled = !isLoading && query.isNotBlank(), onClick = {
                                     val submittedQuery = query.trim()
                                     messages.add("你：$submittedQuery")
+                                    chatHistory.add(ChatTurn("user", submittedQuery))
                                     selectedMarker = null
                                     route = null
                                     detailText = null
                                     isLoading = true
                                     if (!looksLikeMapQuery(submittedQuery)) {
                                         scope.launch {
-                                            val answer = AgentApiClient.chat(submittedQuery, apiBaseUrl)
-                                                ?: "暂时无法连接聊天服务，请检查设置里的后端地址。"
+                                            val reply = AgentApiClient.chat(submittedQuery, apiBaseUrl, chatHistory.dropLast(1), agentPreset, systemPrompt, conversationId)
+                                            val answer = reply?.message ?: "暂时无法连接聊天服务，请检查设置里的后端地址。"
+                                            conversationId = reply?.conversationId ?: conversationId
                                             isLoading = false
                                             messages.add("AI：$answer")
+                                            chatHistory.add(ChatTurn("assistant", answer))
                                         }
                                     } else {
                                         val current = location
@@ -375,7 +393,10 @@ private fun AIMapAgentApp(context: Context) {
                                         scope.launch {
                                             val response = AgentApiClient.execute(submittedQuery, current.latitude, current.longitude, coordinateSystem, current.time, apiBaseUrl)
                                             isLoading = false
-                                            response.message?.let { messages.add("AI：$it") }
+                                            response.message?.let {
+                                                messages.add("AI：$it")
+                                                chatHistory.add(ChatTurn("assistant", it))
+                                            }
                                             markers.clear()
                                             markers.addAll(response.markers)
                                             selectedMarker = response.markers.firstOrNull()
@@ -399,7 +420,10 @@ private fun AIMapAgentApp(context: Context) {
                                 runCatching { voiceLauncher.launch(intent) }.onFailure { messages.add("AI：当前设备没有可用的语音识别服务。") }
                             }) { Icon(Icons.Default.Mic, null, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("语音输入") }
                             TextButton(onClick = { focusRequest += 1; startLocation() }) { Icon(Icons.Default.MyLocation, null, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("重新定位") }
-                            TextButton(onClick = { markers.clear(); selectedMarker = null; route = null; messages.add("AI：已清除地图结果。") }) { Icon(Icons.Default.AddLocation, null, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("清除结果") }
+                            TextButton(onClick = {
+                                markers.clear(); selectedMarker = null; route = null; conversationId = null; chatHistory.clear()
+                                messages.clear(); messages.add("AI：已开启新会话。")
+                            }) { Icon(Icons.Default.AddLocation, null, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("新建会话") }
                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 listOf("driving" to "驾车", "walking" to "步行", "bicycling" to "骑行", "transit" to "公交").forEach { (mode, label) ->
                                     TextButton(onClick = { routeMode = mode; route = null }) { Text(if (routeMode == mode) "[$label]" else label) }
@@ -601,7 +625,14 @@ private object AgentApiClient {
         }.getOrDefault(false)
     }
 
-    suspend fun chat(query: String, baseUrl: String): String? = withContext(Dispatchers.IO) {
+    suspend fun chat(
+        query: String,
+        baseUrl: String,
+        history: List<ChatTurn>,
+        agent: String,
+        systemPrompt: String,
+        conversationId: String?
+    ): ChatReply? = withContext(Dispatchers.IO) {
         runCatching {
             val connection = (URL(baseUrl.trimEnd('/') + "/api/v1/chat").openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
@@ -610,10 +641,24 @@ private object AgentApiClient {
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json")
             }
-            connection.outputStream.use { it.write(JSONObject().put("query", query).toString().toByteArray()) }
+            val turns = JSONArray().apply {
+                history.takeLast(36).forEach { turn ->
+                    put(JSONObject().put("role", turn.role).put("content", turn.content))
+                }
+            }
+            val body = JSONObject()
+                .put("query", query)
+                .put("messages", turns)
+                .put("agent", agent.ifBlank { "general" })
+                .put("system_prompt", systemPrompt.ifBlank { JSONObject.NULL })
+                .put("conversation_id", conversationId ?: JSONObject.NULL)
+            connection.outputStream.use { it.write(body.toString().toByteArray()) }
             val code = connection.responseCode
             val responseText = (if (code in 200..299) connection.inputStream else connection.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
-            if (code !in 200..299) null else JSONObject(responseText).optString("message").ifBlank { null }
+            if (code !in 200..299) null else JSONObject(responseText).let {
+                val message = it.optString("message").ifBlank { return@let null }
+                ChatReply(message, it.optString("conversation_id").ifBlank { null }, it.optString("provider").ifBlank { null }, it.optString("model").ifBlank { null })
+            }
         }.getOrNull()
     }
 

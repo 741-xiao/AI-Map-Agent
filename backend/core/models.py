@@ -25,15 +25,40 @@ class RouteRequest(BaseModel):
     coordinate_system: Literal["gcj02", "wgs84"] = "gcj02"
     location_timestamp_ms: int | None = Field(default=None, ge=0)
 
+class ChatTurn(BaseModel):
+    role: Literal["system", "user", "assistant"]
+    content: str = Field(min_length=1, max_length=20000)
+
+
+class ChatEndpoint(BaseModel):
+    """A per-request LibreChat-compatible custom endpoint."""
+    name: str = Field(default="custom", max_length=80)
+    provider: str = Field(default="openai", max_length=50)
+    protocol: Literal["chat_completions", "responses", "response"] = "chat_completions"
+    model: str = Field(min_length=1, max_length=200)
+    api_key: str | None = None
+    base_url: str | None = Field(default=None, max_length=500)
+    responses_url: str | None = Field(default=None, max_length=500)
+
+
 class ChatRequest(BaseModel):
     query: str = Field(min_length=1, max_length=4000)
     user_id: str | None = Field(default=None, min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_.:-]+$")
+    messages: list[ChatTurn] = Field(default_factory=list, max_length=40)
+    conversation_id: str | None = Field(default=None, max_length=128)
+    agent: str = Field(default="general", max_length=80)
+    system_prompt: str | None = Field(default=None, max_length=12000)
+    endpoint: ChatEndpoint | None = None
+    tools: list[str] = Field(default_factory=list, max_length=20)
 
 
 class ChatResult(BaseModel):
     ready: bool = True
     message: str
     provider: str = "rule"
+    model: str | None = None
+    conversation_id: str | None = None
+    tool_calls: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class RuntimeConfigRequest(BaseModel):

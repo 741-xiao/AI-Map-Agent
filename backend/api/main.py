@@ -1,11 +1,14 @@
 from __future__ import annotations
+import json
 import time
+import uuid
 from functools import lru_cache
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
 from backend.core.config import settings
-from backend.core.models import AgentRequest, AgentResult, ChatRequest, ChatResult, Coordinates, RouteRequest, RouteSummary, RuntimeConfigRequest
+from backend.core.models import AgentRequest, AgentResult, ChatEndpoint, ChatRequest, ChatResult, ChatTurn, Coordinates, RouteRequest, RouteSummary, RuntimeConfigRequest
 from backend.providers.amap.client import AmapError
 from backend.providers.map_provider import MapProvider
 from backend.providers.osm.client import OsmError
@@ -16,6 +19,7 @@ from backend.agents.evaluator.evaluator import rank_places, validate_places
 from backend.agents.reporter.reporter import build_report, enrich_report_with_llm
 from backend.providers.llm.registry import get_llm_provider
 from backend.providers.llm.base import ChatMessage
+from backend.providers.llm.providers import OpenAICompatibleProvider, OpenAIResponsesProvider
 from backend.core.route_parser import summarize_route
 from backend.memory.store import SQLiteMemoryStore
 from backend.core.http_pool import HttpClientPool
@@ -68,29 +72,92 @@ async def update_config(request: RuntimeConfigRequest) -> dict:
         value = getattr(request, field)
         if value is not None and value.strip():
             setattr(settings, field, value.strip())
+            if field == "llm_model":
+                settings.model_fields_set.add(field)
     return await config()
+
+CHAT_PRESETS = {
+    "general": "你是 smooth map agent 的通用助手。用简洁、自然的中文回答问题。",
+    "map_navigator": "你是 smooth map agent 的地图导航助手。涉及地点、路线或导航时，建议用户使用地图功能。不要编造实时地点数据。",
+    "research": "你是一个研究助手。只依据对话中提供的内容回答，明确区分事实、推测和未知信息。",
+    "code_assistant": "你是代码助手。解释代码时给出可运行、可验证的方案，不要声称已经执行了代码。",
+}
+
+
+def _chat_provider(endpoint: ChatEndpoint | None):
+    if endpoint is None:
+        return get_llm_provider()
+    if endpoint.protocol in {"responses", "response"}:
+        return OpenAIResponsesProvider(
+            endpoint.provider,
+            endpoint.model,
+            endpoint.api_key,
+            endpoint.responses_url or endpoint.base_url,
+        )
+    return OpenAICompatibleProvider(
+        endpoint.provider,
+        endpoint.model,
+        endpoint.api_key,
+        endpoint.base_url or "https://api.openai.com/v1",
+    )
+
+
+def _chat_messages(request: ChatRequest) -> list[ChatMessage]:
+    system = request.system_prompt.strip() if request.system_prompt else CHAT_PRESETS.get(request.agent, CHAT_PRESETS["general"])
+    messages = [ChatMessage(role="system", content=system)]
+    messages.extend(ChatMessage(role=item.role, content=item.content) for item in request.messages[-36:])
+    messages.append(ChatMessage(role="user", content=request.query))
+    return messages
+
+
+@app.get("/api/v1/chat/presets")
+async def chat_presets() -> dict:
+    return {"items": [{"id": key, "name": key.replace("_", " "), "system_prompt": value} for key, value in CHAT_PRESETS.items()]}
+
 
 @app.post("/api/v1/chat", response_model=ChatResult)
 async def chat(request: ChatRequest) -> ChatResult:
-    """Answer general conversation without requiring location or map providers."""
+    """LibreChat-compatible chat facade with custom endpoints and agent presets."""
     if request.user_id:
         memory_store().add(request.user_id, request.query)
+    conversation_id = request.conversation_id or str(uuid.uuid4())
     fallback = "我是 smooth map agent，可以回答一般问题，也可以帮你搜索地点、规划路线和开始导航。"
     if settings.disable_models:
-        return ChatResult(message=fallback, provider="rule")
+        return ChatResult(message=fallback, provider="rule", conversation_id=conversation_id)
     try:
-        provider = get_llm_provider()
+        provider = _chat_provider(request.endpoint)
         health = await provider.health()
         if not health.get("configured"):
-            return ChatResult(message=fallback, provider="rule")
-        response = await provider.chat([
-            ChatMessage(role="system", content="你是 smooth map agent。用简洁、自然的中文回答用户的日常问题。涉及地点、路线或导航时，提醒用户可以使用地图功能。不要编造实时地点数据。"),
-            ChatMessage(role="user", content=request.query),
-        ])
+            return ChatResult(message=fallback, provider="rule", conversation_id=conversation_id)
+        response = await provider.chat(_chat_messages(request))
         message = response.text.strip() or fallback
-        return ChatResult(message=message, provider=response.provider if response.text.strip() else "rule")
+        return ChatResult(
+            message=message,
+            provider=response.provider if response.text.strip() else "rule",
+            model=response.model,
+            conversation_id=conversation_id,
+            tool_calls=response.tool_calls,
+        )
     except Exception:
-        return ChatResult(message=fallback, provider="rule")
+        return ChatResult(message=fallback, provider="rule", conversation_id=conversation_id)
+
+
+@app.post("/api/v1/chat/stream")
+async def chat_stream(request: ChatRequest):
+    """Expose an SSE-compatible response for LibreChat-style clients."""
+    result = await chat(request)
+
+    async def events():
+        yield f"data: {result.model_dump_json()}\n\n"
+        yield "data: [DONE]\n\n"
+
+    return StreamingResponse(events(), media_type="text/event-stream")
+
+
+@app.get("/api/v1/chat/conversations/{user_id}")
+async def chat_conversations(user_id: str, limit: int = 50) -> dict:
+    events = memory_store().list(user_id, min(max(limit, 1), 100))
+    return {"user_id": user_id, "items": [{"query": item.query, "created_at": item.created_at.isoformat()} for item in events]}
 
 
 @app.post("/api/v1/agent/execute", response_model=AgentResult)

@@ -85,3 +85,22 @@ async def test_chat_endpoint_works_without_location(monkeypatch):
     assert payload["ready"] is True
     assert payload["provider"] == "rule"
     assert "smooth map agent" in payload["message"]
+
+
+@pytest.mark.asyncio
+async def test_librechat_presets_and_stream_contract(monkeypatch):
+    from backend.core.config import settings
+    monkeypatch.setattr(settings, "disable_models", True)
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        presets = await client.get("/api/v1/chat/presets")
+        stream = await client.post("/api/v1/chat/stream", json={
+            "query": "解释一下这个项目",
+            "agent": "code_assistant",
+            "messages": [{"role": "user", "content": "你好"}],
+            "endpoint": {"name": "local", "provider": "ollama", "protocol": "chat_completions", "model": "llama3", "base_url": "http://localhost:11434/v1"},
+        })
+    assert presets.status_code == 200
+    assert {item["id"] for item in presets.json()["items"]} >= {"general", "map_navigator", "code_assistant"}
+    assert stream.status_code == 200
+    assert "[DONE]" in stream.text
